@@ -84,7 +84,7 @@ public class MasterDataController : ControllerBase
         var result = await _service.CreateStandardAsync(
             request, cancellationToken);
 
-        return CreatedAtAction(nameof(GetStandards), result);
+        return Ok(result);
     }
 
     [HttpPut("standards/{id:int}")]
@@ -201,6 +201,53 @@ public class MasterDataController : ControllerBase
         CancellationToken cancellationToken)
     {
         var deleted = await _service.DeleteQpiAsync(
+            id, cancellationToken);
+
+        return deleted ? NoContent() : NotFound();
+    }
+
+    // ───────────── IMS Performance Index (ML11) ─────────────
+
+    [HttpGet("ipi")]
+    public async Task<IActionResult> GetIpi(
+        CancellationToken cancellationToken)
+    {
+        var result = await _service.GetIpiAsync(cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("ipi")]
+    [Authorize(Roles = "QMS Admin")]
+    public async Task<IActionResult> CreateIpi(
+        [FromBody] IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _service.CreateIpiAsync(
+            request, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPut("ipi/{id:int}")]
+    [Authorize(Roles = "QMS Admin")]
+    public async Task<IActionResult> UpdateIpi(
+        int id,
+        [FromBody] IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _service.UpdateIpiAsync(
+            id, request, cancellationToken);
+
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpDelete("ipi/{id:int}")]
+    [Authorize(Roles = "QMS Admin")]
+    public async Task<IActionResult> DeleteIpi(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var deleted = await _service.DeleteIpiAsync(
             id, cancellationToken);
 
         return deleted ? NoContent() : NotFound();

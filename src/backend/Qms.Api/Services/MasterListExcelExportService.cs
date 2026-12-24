@@ -1,6 +1,3 @@
-using System.Data.SqlTypes;
-using System.Runtime.CompilerServices;
-using System.Security.Cryptography.X509Certificates;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
@@ -39,38 +36,33 @@ public class MasterListExcelExportService
 
             switch (type.TypeCode)
             {
-                case "ML07":
-                    await ExportMachinesAsync(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
-                    break;
                 case "ML08":
                     await ExportStandardsAsync(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
                     break;
+
                 case "ML09":
-                    await ExportInstrumentsAsync(
-                        worksheet,
-                        type.TypeName,
-                        type.DocumentTypeId,
-                        cancellationToken);
+                    await ExportMachinesAsync(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
                     break;
 
                 case "ML10":
-                    await ExportQpiAsync(
-                        worksheet,
-                        type.TypeName,
-                        type.DocumentTypeId,
-                        cancellationToken);
+                    await ExportInstrumentsAsync(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
                     break;
-                
-                case "ML01":
-    await ExportML01Async(
-        worksheet,
-        type.TypeName,
-        type.DocumentTypeId,
-        cancellationToken);
-    break;
+
+                case "ML11":
+                    await ExportIpiAsync(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
+                    break;
+
+                case "SML01":
+                    await ExportML01Async(worksheet, type.TypeName, type.DocumentTypeId, cancellationToken);
+                    break;
 
                 default:
-                    await ExportControlledDocumentsAsync(worksheet, type.DocumentTypeId, type.TypeName, departmentId, cancellationToken);
+                    await ExportControlledDocumentsAsync(
+                        worksheet,
+                        type.DocumentTypeId,
+                        type.TypeName,
+                        departmentId,
+                        cancellationToken);
                     break;
             }
         }
@@ -229,7 +221,7 @@ private async Task ExportControlledDocumentsAsync(
 
 
     // ---------------------------------------------------------
-    // ML07: Machines / Equipment
+    // ML09: Machines / Equipment
     // ---------------------------------------------------------
 
     private async Task ExportMachinesAsync(
@@ -272,8 +264,7 @@ private async Task ExportControlledDocumentsAsync(
             worksheet.Cell(row, 5).Value = item.Make;
             worksheet.Cell(row, 6).Value = item.CapacityOrSpecification;
 
-            worksheet.Cell(row, 7).Value =
-                item.CommissionedOn.ToDateTime(TimeOnly.MinValue);
+            worksheet.Cell(row, 7).Value = item.CommissionedOn?.ToDateTime(TimeOnly.MinValue);
 
             worksheet.Cell(row, 7).Style.DateFormat.Format = "dd-MM-yyyy";
 
@@ -339,7 +330,7 @@ private async Task ExportControlledDocumentsAsync(
     }
 
     // ---------------------------------------------------------
-    // ML09: Testing and Measuring Instruments
+    // ML10: Testing and Measuring Instruments
     // ---------------------------------------------------------
 
     private async Task ExportInstrumentsAsync(
@@ -391,18 +382,68 @@ private async Task ExportControlledDocumentsAsync(
     }
 
     // ---------------------------------------------------------
-    // ML10: Quality Performance Index
+    // ML11: IMS Performance Index
     // ---------------------------------------------------------
 
-    private async Task ExportQpiAsync(
+    private async Task ExportIpiAsync(
         IXLWorksheet worksheet,
         string typeName,
         int typeId,
         CancellationToken cancellationToken)
     {
-        var records = await _context.QualityPerformanceIndex
+        var records = await _context.IMSPerformanceIndex
             .AsNoTracking()
             .Where(x => x.DocumentTypeId == typeId)
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        var headers = new[]
+        {
+            "Department",
+            "Standard",
+            "Measurement Title",
+            "IMS Performance Index Formula",
+            "Targets",
+            "Responsibility",
+            "Department Review",
+            "QPI Review"
+        };
+
+        WriteTitle(worksheet, typeName, headers.Length);
+        WriteHeaders(worksheet, 3, headers);
+
+        var row = 4;
+        foreach (var item in records)
+        {
+            worksheet.Cell(row, 1).Value = item.DepartmentName;
+            worksheet.Cell(row, 2).Value = item.Standard ?? string.Empty;
+            worksheet.Cell(row, 3).Value = item.MeasurementTitle;
+            worksheet.Cell(row, 4).Value = item.IMSPerformanceIndexFormula ?? string.Empty;
+            worksheet.Cell(row, 5).Value = item.Targets ?? string.Empty;
+            worksheet.Cell(row, 6).Value = item.Responsibility ?? string.Empty;
+            worksheet.Cell(row, 7).Value = item.DepartmentReview ?? string.Empty;
+            worksheet.Cell(row, 8).Value = item.QPIReview ?? string.Empty;
+            row++;
+        }
+
+        if (records.Count == 0)
+            worksheet.Cell(row, 1).Value = "No records found.";
+
+        FormatDataRange(worksheet, 3, row - 1, headers.Length);
+    }
+
+    // ---------------------------------------------------------
+    // Independent QPI export (not part of DocumentTypes)
+    // ---------------------------------------------------------
+
+    public async Task<byte[]> GenerateQpiExcelAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var workbook = new XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("QPI");
+
+        var records = await _context.QualityPerformanceIndex
+            .AsNoTracking()
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
 
@@ -414,15 +455,13 @@ private async Task ExportControlledDocumentsAsync(
             "Targets",
             "Responsibilities",
             "Department Review",
-            "QPI Review",
-            "Document Type"
+            "QPI Review"
         };
 
-        WriteTitle(worksheet, typeName, headers.Length);
+        WriteTitle(worksheet, "Quality Performance Index", headers.Length);
         WriteHeaders(worksheet, 3, headers);
 
         var row = 4;
-
         foreach (var item in records)
         {
             worksheet.Cell(row, 1).Value = item.ProcessOrDept;
@@ -432,13 +471,19 @@ private async Task ExportControlledDocumentsAsync(
             worksheet.Cell(row, 5).Value = item.Responsibilities;
             worksheet.Cell(row, 6).Value = item.DepartmentReview;
             worksheet.Cell(row, 7).Value = item.QPIReview;
-            worksheet.Cell(row, 8).Value = typeName;
-
             row++;
         }
 
+        if (records.Count == 0)
+            worksheet.Cell(row, 1).Value = "No records found.";
+
         FormatDataRange(worksheet, 3, row - 1, headers.Length);
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
     }
+
     // ---------------------------------------------------------
 // ML01: Master List of Master Lists
 // ---------------------------------------------------------

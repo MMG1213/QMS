@@ -16,7 +16,7 @@ public class MachinesList
 
     public string CapacityOrSpecification {get; set;} = string.Empty;
 
-    public DateOnly CommissionedOn {get; set;}
+    public DateOnly? CommissionedOn {get; set;}
 
     public decimal? LoadInHP {get; set;}
 

@@ -513,26 +513,48 @@
           } @else {
 
             <div class="table-scroll master-list-scroll">
-              <table class="master-table">
+              <table class="master-table">            
                 <thead>
-                  <tr>
-                    <th class="serial-column">Sl. No.</th>
-
-                    @for (column of specialType.columns; track column.key) {
-                      <th>{{ column.label }}</th>
-                    }
-
-                    <th class="actions-column">Actions</th>
-                  </tr>
+                  @if (selectedDocumentTypeId === 7) {
+                    <tr>
+                      <th rowspan="2" class="serial-column">Sl. No.</th>
+                      <th rowspan="2">Description</th>
+                      <th colspan="3" class="revision-column">
+                        Edition / Revision Status
+                      </th>
+                      <th rowspan="2" class="actions-column">Actions</th>
+                    </tr>
+                    <tr>
+                      <th>Pages</th>
+                      <th>Revision</th>
+                      <th>Remarks</th>
+                    </tr>
+                  } @else if (selectedDocumentTypeId === 9) {
+                    <tr>
+                      @for (column of specialType.columns; track column.key) {
+                        <th>{{ column.label }}</th>
+                      }
+                      <th class="actions-column">Actions</th>
+                    </tr>
+                  } @else {
+                    <tr>
+                      <th class="serial-column">Sl. No.</th>
+                      @for (column of specialType.columns; track column.key) {
+                        <th>{{ column.label }}</th>
+                      }
+                      <th class="actions-column">Actions</th>
+                    </tr>
+                  }
                 </thead>
-
                 <tbody>
                   @if (masterDataRows.length > 0) {
                     @for (row of masterDataRows; track row.id; let i = $index) {
 
                       @if (editingMasterDataId === row.id && specialEditDraft; as draft) {
                         <tr class="editing-row">
-                          <td class="serial-cell">{{ i + 1 }}</td>
+                          @if (selectedDocumentTypeId !== 9) {
+                            <td class="serial-cell">{{ i + 1 }}</td>
+                          }
 
                           @for (column of specialType.columns; track column.key) {
                             <td>
@@ -573,7 +595,9 @@
                         </tr>
                       } @else {
                         <tr>
-                          <td class="serial-cell">{{ i + 1 }}</td>
+                          @if (selectedDocumentTypeId !== 9) {
+                            <td class="serial-cell">{{ i + 1 }}</td>
+                          }
 
                           @for (column of specialType.columns; track column.key) {
                             <td>{{ row[column.key] ?? '—' }}</td>
@@ -611,7 +635,7 @@
                     <tr>
                       <td
                         class="table-message empty-state"
-                        [attr.colspan]="specialType.columns.length + 2">
+                        [attr.colspan]="specialType.columns.length + (selectedDocumentTypeId === 9 ? 1 : 2)">
                         <strong>No records found</strong>
                         <span>No records are available for this document type.</span>
                       </td>
@@ -1205,9 +1229,10 @@
             <table class="master-table">
 
               <thead>
+                <!-- Row 1: Main document columns and overall revision heading -->
                 <tr>
                   @if (isBulkSelectionMode && canBulkObsolete) {
-                    <th rowspan="2" class="bulk-select-column">
+                    <th rowspan="3" class="bulk-select-column">
                       <input
                         type="checkbox"
                         [checked]="areAllDocumentsSelected"
@@ -1217,27 +1242,40 @@
                     </th>
                   }
 
-                  <th rowspan="2" class="serial-column">Sl. No.</th>
-                  <th rowspan="2" class="title-column">Title / Description</th>
-                  <th rowspan="2" class="document-number-column">Document No.</th>
-                  <th rowspan="2" class="document-type-column">Document Type</th>
-                  <th rowspan="2" class="standard-column">Standard</th>
-                  <th rowspan="2" class="department-column">Department Name</th>
-                  <th rowspan="2" class="retention-column">Retention Period</th>
-                  <th rowspan="2" class="status-column">Status</th>
-                  <th rowspan="2" class="obsolete-date-column">Obsolete Date</th>
+                  <th rowspan="3" class="serial-column">Sl. No.</th>
+                  <th rowspan="3" class="title-column">Title / Description</th>
+                  <th rowspan="3" class="document-number-column">
+                    {{ selectedDocumentTypeId === 5 ? 'Format No.' : 'Document No.' }}
+                  </th>
+                  <th rowspan="3" class="document-type-column">Document Type</th>
+                  <th rowspan="3" class="standard-column">Standard</th>
+                  <th rowspan="3" class="department-column">Department Name</th>
+                  <th rowspan="3" class="status-column">Status</th>
+                  <th rowspan="3" class="obsolete-date-column">Obsolete Date</th>
 
-                  @for (revisionNumber of revisionColumns; track revisionNumber) {
-                    <th colspan="2" class="revision-column">
-                      {{ formatRevision(revisionNumber) }}
+                  @if (revisionColumns.length > 0) {
+                    <th [attr.colspan]="revisionColumns.length * 2" class="revision-column">
+                      Revision Status
                     </th>
                   }
 
+                  <th rowspan="3" class="retention-column">Retention Period</th>
+
                   @if (isQmsAdmin) {
-                    <th rowspan="2" class="actions-column">Actions</th>
+                    <th rowspan="3" class="actions-column">Actions</th>
                   }
                 </tr>
 
+                <!-- Row 2: One grouped heading for each revision -->
+                <tr>
+                  @for (revisionNumber of revisionColumns; track revisionNumber) {
+                    <th colspan="2" class="revision-subcolumn">
+                      Revision {{ revisionNumber.toString().padStart(3, '0') }}
+                    </th>
+                  }
+                </tr>
+
+                <!-- Row 3: Revision details -->
                 <tr>
                   @for (revisionNumber of revisionColumns; track revisionNumber) {
                     <th class="revision-subcolumn">Pages</th>
@@ -1342,14 +1380,6 @@
                         </td>
 
                         <td>
-                          <input
-                            class="edit-input"
-                            type="text"
-                            [(ngModel)]="draft.retentionPeriod"
-                            aria-label="Retention period" />
-                        </td>
-
-                        <td>
                           <select
                             class="edit-input"
                             [ngModel]="draft.status"
@@ -1396,6 +1426,14 @@
                             <td class="empty-revision">—</td>
                           }
                         }
+
+                        <td>
+                          <input
+                            class="edit-input"
+                            type="text"
+                            [(ngModel)]="draft.retentionPeriod"
+                            aria-label="Retention period" />
+                        </td>
 
                         @if (isQmsAdmin) {
                           <td class="actions-cell">
@@ -1470,10 +1508,6 @@
                           {{ document.departmentName || '—' }}
                         </td>
 
-                        <td class="retention-cell">
-                          {{ document.retentionPeriod ?? '—' }}
-                        </td>
-
                         <td class="status-cell">
                           <span
                             class="status-badge"
@@ -1502,6 +1536,10 @@
                             <td class="revision-cell empty-revision">—</td>
                           }
                         }
+
+                        <td class="retention-cell">
+                          {{ document.retentionPeriod?.trim() || '—' }}
+                        </td>
 
                         @if (isQmsAdmin) {
                           <td class="actions-cell">

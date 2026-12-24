@@ -17,8 +17,4 @@ public class QualityPerformanceIndex
     public string DepartmentReview {get; set;} = string.Empty;
 
     public string QPIReview {get; set;} = string.Empty;
-
-    public int DocumentTypeId {get; set;}
-
-    public DocumentType?DocumentType {get; set;}
 }
