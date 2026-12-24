@@ -1,3 +1,4 @@
+
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -6,7 +7,8 @@ export type MasterDataTable =
   | 'machines'
   | 'standards'
   | 'instruments'
-  | 'qpi';
+  | 'qpi'
+  | 'ipi';
 
 export interface MasterDataRow {
   id: number;
@@ -18,7 +20,7 @@ export class MasterDataService {
   private readonly apiUrl =
     'http://localhost:5193/api/master-data';
 
-  constructor(private readonly http: HttpClient) { }
+  constructor(private readonly http: HttpClient) {}
 
   getRows(table: MasterDataTable): Observable<MasterDataRow[]> {
     return this.http.get<MasterDataRow[]>(

@@ -69,4 +69,20 @@ public interface IMasterDataService
     Task<bool> DeleteQpiAsync(
         int id,
         CancellationToken cancellationToken = default);
+
+    Task<List<IMSPerformanceIndexDto>> GetIpiAsync(
+    CancellationToken cancellationToken = default);
+
+    Task<IMSPerformanceIndexDto> CreateIpiAsync(
+        IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<IMSPerformanceIndexDto?> UpdateIpiAsync(
+        int id,
+        IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteIpiAsync(
+        int id,
+        CancellationToken cancellationToken = default);
 }

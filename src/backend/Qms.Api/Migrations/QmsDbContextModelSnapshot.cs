@@ -572,6 +572,57 @@ namespace Qms.Api.Migrations
                     b.ToTable("DocumentTypes");
                 });
 
+            modelBuilder.Entity("Qms.Api.Models.IMSPerformanceIndex", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DepartmentName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DepartmentReview")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("DocumentTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IMSPerformanceIndexFormula")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MeasurementTitle")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("QPIReview")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Responsibility")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Standard")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Targets")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentTypeId");
+
+                    b.ToTable("IMSPerformanceIndex", (string)null);
+                });
+
             modelBuilder.Entity("Qms.Api.Models.ML01Entry", b =>
                 {
                     b.Property<int>("Id")
@@ -639,7 +690,7 @@ namespace Qms.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<DateOnly>("CommissionedOn")
+                    b.Property<DateOnly?>("CommissionedOn")
                         .HasColumnType("date");
 
                     b.Property<int>("DocumentTypeId")
@@ -736,6 +787,10 @@ namespace Qms.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("DepartmentHeadName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("DepartmentName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -773,9 +828,6 @@ namespace Qms.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<int>("DocumentTypeId")
-                        .HasColumnType("int");
-
                     b.Property<string>("MeasurementTitle")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -807,8 +859,6 @@ namespace Qms.Api.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("DocumentTypeId");
 
                     b.ToTable("QualityPerformanceIndex", (string)null);
                 });
@@ -1190,6 +1240,15 @@ namespace Qms.Api.Migrations
                     b.Navigation("Document");
                 });
 
+            modelBuilder.Entity("Qms.Api.Models.IMSPerformanceIndex", b =>
+                {
+                    b.HasOne("Qms.Api.Models.DocumentType", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Qms.Api.Models.ML01Entry", b =>
                 {
                     b.HasOne("Qms.Api.Models.DocumentType", "DocumentType")
@@ -1232,17 +1291,6 @@ namespace Qms.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Qms.Api.Models.QualityPerformanceIndex", b =>
-                {
-                    b.HasOne("Qms.Api.Models.DocumentType", "DocumentType")
-                        .WithMany()
-                        .HasForeignKey("DocumentTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("DocumentType");
                 });
 
             modelBuilder.Entity("Qms.Api.Models.Standards", b =>

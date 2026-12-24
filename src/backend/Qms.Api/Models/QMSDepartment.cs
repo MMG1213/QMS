@@ -9,6 +9,8 @@ public class QMSDepartment
 
     public string DepartmentName { get; set; } = string.Empty;
 
+    public string? DepartmentHeadName { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; }
