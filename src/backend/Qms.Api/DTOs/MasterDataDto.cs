@@ -11,7 +11,7 @@ public class MachineListDto
     public string? MachineSlNum { get; set; }
     public string? Make { get; set; }
     public string CapacityOrSpecification { get; set; } = string.Empty;
-    public DateOnly CommissionedOn { get; set; }
+    public DateOnly? CommissionedOn { get; set; }
     public decimal? LoadInHP { get; set; }
     public string Location { get; set; } = string.Empty;
 }

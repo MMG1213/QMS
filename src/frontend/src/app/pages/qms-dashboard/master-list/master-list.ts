@@ -220,7 +220,7 @@ export class MasterListComponent implements OnInit {
   selectedStatusFilter: 'All' | 'Active' | 'Obsolete' = 'All';
 
   // --------------------------------------------------
-  // ADD DOCUMENT (ML02–ML06 AND ML11)
+  // ADD DOCUMENT (ML02–ML07)
   // --------------------------------------------------
 
   readonly addableDocumentTypeIds: number[] = [
@@ -240,9 +240,9 @@ export class MasterListComponent implements OnInit {
    *
    * It is available when:
    * - All document types are selected, or
-   * - ML02–ML06 or ML11 is selected.
+   * - ML02–ML07 is selected.
    *
-   * ML01 and ML07–ML10 are excluded.
+   * ML01 and ML08–ML11 are excluded.
    */
   get canAddDocument(): boolean {
 
@@ -385,7 +385,7 @@ export class MasterListComponent implements OnInit {
       )
     ) {
       this.addDocumentError =
-        'Select a valid Document Type (ML02–ML06 or ML11).';
+        'Select a valid Document Type (ML02–ML07).';
       return;
     }
 
@@ -820,7 +820,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // ML02–ML06 DOCUMENT EDITING
+  // ML02–ML07 DOCUMENT EDITING
   // --------------------------------------------------
 
   editingDocumentId: number | null = null;
@@ -831,7 +831,7 @@ export class MasterListComponent implements OnInit {
   saveError = '';
 
   // --------------------------------------------------
-  // ML07–ML10 SPECIAL TABLE DATA
+  // ML08–ML11 SPECIAL TABLE DATA
   // --------------------------------------------------
 
   masterDataRows: MasterDataRow[] = [];
@@ -886,14 +886,15 @@ export class MasterListComponent implements OnInit {
       ]
     },
 
+    
     8: {
       table: 'instruments',
       title: 'Testing and Measuring Instruments',
       columns: [
         { key: 'instrumentDescription', label: 'Instrument Description' },
         { key: 'instrumentCodeNum', label: 'Instrument Code No.' },
-        { key: 'instrumentSlNum', label: 'Instrument Serial No.' },
-        { key: 'instrumentRange', label: 'Range' },
+        { key: 'instrumentSlNum', label: 'Instrument Sl. No.' },
+        { key: 'instrumentRange', label: 'Instrument Range' },
         { key: 'make', label: 'Make' },
         { key: 'location', label: 'Location' },
         { key: 'calibrationFrequency', label: 'Calibration Frequency' },
@@ -902,14 +903,15 @@ export class MasterListComponent implements OnInit {
     },
 
     9: {
-      table: 'qpi',
-      title: 'Quality Performance Index (QPI)',
+      table: 'ipi',
+      title: 'IMS Performance Index (IPI)',
+      // ML11 workbook fields.
+      // Department and Standard are grouping/context fields.
       columns: [
-        { key: 'processOrDept', label: 'Process / Department' },
         { key: 'measurementTitle', label: 'Measurement Title' },
-        { key: 'qualityPerformanceIndexFormula', label: 'QPI Formula' },
+        { key: 'imsPerformanceIndexFormula', label: 'IMS Performance Index Formula' },
         { key: 'targets', label: 'Targets' },
-        { key: 'responsibilities', label: 'Responsibilities' },
+        { key: 'responsibility', label: 'Responsibility' },
         { key: 'departmentReview', label: 'Department Review' },
         { key: 'qpiReview', label: 'QPI Review' }
       ]
@@ -1493,7 +1495,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // LOAD ML07–ML10 SPECIAL TABLES
+  // LOAD ML08–ML11 SPECIAL TABLES
   // --------------------------------------------------
 
   loadMasterData(): void {
@@ -1554,7 +1556,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // ML07–ML10 ADD RECORD
+  // ML08–ML11 ADD RECORD
   // --------------------------------------------------
 
   startSpecialAdd(): void {
@@ -1610,7 +1612,7 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    if (key === 'pages' || key === 'loadInHP') {
+    if (['pages', 'loadInHP', 'dueDays'].includes(key)) {
       this.specialAddDraft[key] =
         value === '' ? null : Number(value);
     } else {
@@ -1689,7 +1691,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // ML07–ML10 DELETE RECORD
+  // ML08–ML11 DELETE RECORD
   // --------------------------------------------------
 
   deleteSpecialRecord(row: MasterDataRow): void {
@@ -1940,7 +1942,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // ML07–ML10 SPECIAL TABLE EDITING
+  // ML08–ML11 SPECIAL TABLE EDITING
   // --------------------------------------------------
 
   startSpecialEdit(row: MasterDataRow): void {
@@ -1965,11 +1967,11 @@ export class MasterListComponent implements OnInit {
       ...row
     };
 
-    if (this.specialEditDraft['commissionedOn']) {
-
-      this.specialEditDraft['commissionedOn'] =
-        String(this.specialEditDraft['commissionedOn'])
-          .substring(0, 10);
+    for (const dateKey of ['commissionedOn', 'calibratedOn', 'nextCalibration']) {
+      if (this.specialEditDraft[dateKey]) {
+        this.specialEditDraft[dateKey] =
+          String(this.specialEditDraft[dateKey]).substring(0, 10);
+      }
     }
 
     this.specialSaveMessage = '';
@@ -1995,11 +1997,11 @@ export class MasterListComponent implements OnInit {
 
   getSpecialInputType(key: string): string {
 
-    if (key === 'commissionedOn') {
+    if (['commissionedOn', 'calibratedOn', 'nextCalibration'].includes(key)) {
       return 'date';
     }
 
-    if (key === 'pages' || key === 'loadInHP') {
+    if (['pages', 'loadInHP', 'dueDays'].includes(key)) {
       return 'number';
     }
 
@@ -2012,7 +2014,7 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    if (key === 'pages' || key === 'loadInHP') {
+    if (['pages', 'loadInHP', 'dueDays'].includes(key)) {
       this.specialEditDraft[key] =
         value === '' ? null : Number(value);
     } else {
@@ -2150,7 +2152,7 @@ export class MasterListComponent implements OnInit {
   }
 
   // --------------------------------------------------
-  // ML02–ML06 DOCUMENT EDITING
+  // ML02–ML07 DOCUMENT EDITING
   // --------------------------------------------------
 
   startEdit(document: MasterListDocument): void {

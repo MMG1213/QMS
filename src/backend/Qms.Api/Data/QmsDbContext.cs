@@ -48,11 +48,14 @@ public class QmsDbContext : DbContext
 
     public DbSet<DCRRequest> DCRRequests => Set<DCRRequest>();
 
-public DbSet<WorkFlowInstance> WorkFlowInstances => Set<WorkFlowInstance>();
+    public DbSet<WorkFlowInstance> WorkFlowInstances => Set<WorkFlowInstance>();
 
-public DbSet<WorkflowStage> WorkflowStages => Set<WorkflowStage>();
+    public DbSet<WorkflowStage> WorkflowStages => Set<WorkflowStage>();
 
-public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
+    public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
+
+    public DbSet<IMSPerformanceIndex> IMSPerformanceIndex => Set<IMSPerformanceIndex>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -382,7 +385,7 @@ public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
                     "[ApprovalType] IN ('Department', 'QMSFinal')");
             });
         });
-
+        
         modelBuilder.Entity<QMSDepartment>(entity =>
         {
             entity.ToTable("QMSDepartments");
@@ -402,6 +405,11 @@ public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
 
             entity.HasIndex(d => d.DepartmentName)
                 .IsUnique();
+
+            // Department Head Name
+            entity.Property(d => d.DepartmentHeadName)
+                .HasMaxLength(150)
+                .IsRequired(false);
 
             entity.Property(d => d.IsActive)
                 .HasDefaultValue(true)
@@ -469,8 +477,14 @@ public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
             .IsRequired();
             entity.Property(d => d.ObseleteDate).HasColumnType("date");
 
-            entity.HasIndex(d => d.DocumentNo)
-                .IsUnique();
+            entity.HasIndex(d => new
+            {
+                d.DocumentNo,
+                d.DocumentTypeId,
+                d.DepartmentId,
+                d.Standard
+            })
+            .IsUnique();
         });
 
         modelBuilder.Entity<DocumentRevision>(entity =>
@@ -686,11 +700,6 @@ public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
 
             entity.Property(m => m.QPIReview)
                 .HasMaxLength(20);
-
-            entity.HasOne(m => m.DocumentType)
-                .WithMany()
-                .HasForeignKey(m => m.DocumentTypeId)
-                .OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<ML01Entry>(entity =>
         {
@@ -727,6 +736,43 @@ public DbSet<WorkflowAction> WorkflowActions => Set<WorkflowAction>();
             entity.HasOne(e => e.DocumentType)
                 .WithMany()
                 .HasForeignKey(e => e.DocumentTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IMSPerformanceIndex>(entity =>
+        {
+            entity.ToTable("IMSPerformanceIndex");
+
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.DepartmentName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(x => x.Standard)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.MeasurementTitle)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.Property(x => x.IMSPerformanceIndexFormula);
+
+            entity.Property(x => x.Targets)
+                .HasMaxLength(200);
+
+            entity.Property(x => x.Responsibility)
+                .HasMaxLength(500);
+
+            entity.Property(x => x.DepartmentReview)
+                .HasMaxLength(50);
+
+            entity.Property(x => x.QPIReview)
+                .HasMaxLength(50);
+
+            entity.HasOne<DocumentType>()
+                .WithMany()
+                .HasForeignKey(x => x.DocumentTypeId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

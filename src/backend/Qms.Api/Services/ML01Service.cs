@@ -21,7 +21,6 @@ public class ML01Service
     {
         return await _context.ML01Entries
             .AsNoTracking()
-            .Where(e => e.DocumentType.TypeCode == "ML01")
             .OrderBy(e => e.Id)
             .Select(e => new ML01EntryDto
             {
@@ -33,7 +32,7 @@ public class ML01Service
                     .OrderBy(r => r.RevisionNo)
                     .Select(r => new ML01RevisionDto
                     {
-                       Id = r.Id,
+                        Id = r.Id,
                         RevisionNo = r.RevisionNo,
                         PageCount = r.PageCount,
                         RevisionDate = r.RevisionDate

@@ -189,7 +189,7 @@ public class MasterListService
     public async Task<int> AddDocumentAsync(AddDocumentDto request)
     {
         // Only ML02-ML06 and ML11 can use this operation.
-        int[] allowedDocumentTypeIds = { 2, 3, 4, 5, 6, 11 };
+        int[] allowedDocumentTypeIds = { 1, 2, 3, 4, 5, 11 };
 
         if (!allowedDocumentTypeIds.Contains(request.DocumentTypeId))
         {

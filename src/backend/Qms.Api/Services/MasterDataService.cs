@@ -15,6 +15,8 @@ public class MasterDataService : IMasterDataService
         _db = db;
     }
 
+    // Resolve a document type by its actual TypeCode.
+    // Never hardcode database IDs because the IDs and codes are different.
     private async Task<int> GetDocumentTypeIdAsync(
         string typeCode,
         CancellationToken cancellationToken)
@@ -29,12 +31,16 @@ public class MasterDataService : IMasterDataService
                 $"Document Type '{typeCode}' was not found.");
     }
 
-    // ───────────── Machines / Equipment (ML07) ─────────────
+    // =========================================================
+    // MACHINES / EQUIPMENT - ML09
+    // Table: dbo.MachinesLists
+    // DocumentTypeId: 6
+    // =========================================================
 
     public async Task<List<MachineListDto>> GetMachinesAsync(
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML07", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
 
         return await _db.MachinesLists
             .AsNoTracking()
@@ -60,7 +66,7 @@ public class MasterDataService : IMasterDataService
         MachineListDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML07", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
 
         var entity = new MachinesList
         {
@@ -99,7 +105,7 @@ public class MasterDataService : IMasterDataService
         MachineListDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML07", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
 
         var entity = await _db.MachinesLists
             .FirstOrDefaultAsync(
@@ -140,7 +146,7 @@ public class MasterDataService : IMasterDataService
         int id,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML07", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
 
         var entity = await _db.MachinesLists
             .FirstOrDefaultAsync(
@@ -156,7 +162,11 @@ public class MasterDataService : IMasterDataService
         return true;
     }
 
-    // ───────────────── Standards (ML08) ──────────────────
+    // =========================================================
+    // STANDARDS - ML08
+    // Table: dbo.Standards
+    // DocumentTypeId: 7
+    // =========================================================
 
     public async Task<List<StandardDto>> GetStandardsAsync(
         CancellationToken cancellationToken = default)
@@ -258,13 +268,17 @@ public class MasterDataService : IMasterDataService
         return true;
     }
 
-    // ───── Testing / Measuring Instruments (ML09) ────────
+    // =========================================================
+    // TESTING / MEASURING INSTRUMENTS - ML10
+    // Table: dbo.TestingOrMeasuringInstruments
+    // DocumentTypeId: 8
+    // =========================================================
 
     public async Task<List<TestingOrMeasuringInstrumentDto>>
         GetInstrumentsAsync(
             CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
 
         return await _db.TestingOrMeasuringInstruments
             .AsNoTracking()
@@ -275,12 +289,12 @@ public class MasterDataService : IMasterDataService
                 Id = x.Id,
                 InstrumentDescription = x.InstrumentDescription,
                 InstrumentCodeNum = x.InstrumentCodeNum,
-                InstrumentSlNum = x.InstrumentSlNum,
-                InstrumentRange = x.InstrumentRange,
+                InstrumentSlNum = x.InstrumentSlNum ?? string.Empty,
+                InstrumentRange = x.InstrumentRange ?? string.Empty,
                 Make = x.Make,
                 Location = x.Location,
                 CalibrationFrequency = x.CalibrationFrequency,
-                Remarks = x.Remarks
+                Remarks = x.Remarks ?? string.Empty
             })
             .ToListAsync(cancellationToken);
     }
@@ -289,7 +303,7 @@ public class MasterDataService : IMasterDataService
         TestingOrMeasuringInstrumentDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
 
         var entity = new TestingOrMeasuringInstruments
         {
@@ -326,7 +340,7 @@ public class MasterDataService : IMasterDataService
         TestingOrMeasuringInstrumentDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
 
         var entity = await _db.TestingOrMeasuringInstruments
             .FirstOrDefaultAsync(
@@ -365,7 +379,7 @@ public class MasterDataService : IMasterDataService
         int id,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML09", cancellationToken);
+        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
 
         var entity = await _db.TestingOrMeasuringInstruments
             .FirstOrDefaultAsync(
@@ -381,16 +395,17 @@ public class MasterDataService : IMasterDataService
         return true;
     }
 
-    // ───────────── Quality Performance Index (ML10) ──────
+    // =========================================================
+    // QUALITY PERFORMANCE INDEX - INDEPENDENT MODULE
+    // Table: dbo.QualityPerformanceIndex
+    // No DocumentTypeId filtering or ML document association.
+    // =========================================================
 
     public async Task<List<QualityPerformanceIndexDto>> GetQpiAsync(
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
-
         return await _db.QualityPerformanceIndex
             .AsNoTracking()
-            .Where(x => x.DocumentTypeId == typeId)
             .OrderBy(x => x.Id)
             .Select(x => new QualityPerformanceIndexDto
             {
@@ -411,11 +426,8 @@ public class MasterDataService : IMasterDataService
         QualityPerformanceIndexDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
-
         var entity = new QualityPerformanceIndex
         {
-            DocumentTypeId = typeId,
             ProcessOrDept = request.ProcessOrDept,
             MeasurementTitle = request.MeasurementTitle,
             QualityPerformanceIndexFormula =
@@ -448,11 +460,9 @@ public class MasterDataService : IMasterDataService
         QualityPerformanceIndexDto request,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
-
         var entity = await _db.QualityPerformanceIndex
             .FirstOrDefaultAsync(
-                x => x.Id == id && x.DocumentTypeId == typeId,
+                x => x.Id == id,
                 cancellationToken);
 
         if (entity is null)
@@ -487,9 +497,133 @@ public class MasterDataService : IMasterDataService
         int id,
         CancellationToken cancellationToken = default)
     {
-        var typeId = await GetDocumentTypeIdAsync("ML10", cancellationToken);
-
         var entity = await _db.QualityPerformanceIndex
+            .FirstOrDefaultAsync(
+                x => x.Id == id,
+                cancellationToken);
+
+        if (entity is null)
+            return false;
+
+        _db.QualityPerformanceIndex.Remove(entity);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return true;
+    }
+
+    // =========================================================
+    // IMS PERFORMANCE INDEX - ML11
+    // Table: dbo.IMSPerformanceIndex
+    // DocumentTypeId: 9
+    // =========================================================
+
+    public async Task<List<IMSPerformanceIndexDto>> GetIpiAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var typeId = await GetDocumentTypeIdAsync("ML11", cancellationToken);
+
+        return await _db.IMSPerformanceIndex
+            .AsNoTracking()
+            .Where(x => x.DocumentTypeId == typeId)
+            .OrderBy(x => x.Id)
+            .Select(x => new IMSPerformanceIndexDto
+            {
+                Id = x.Id,
+                DepartmentName = x.DepartmentName,
+                Standard = x.Standard,
+                MeasurementTitle = x.MeasurementTitle,
+                IMSPerformanceIndexFormula = x.IMSPerformanceIndexFormula,
+                Targets = x.Targets,
+                Responsibility = x.Responsibility,
+                DepartmentReview = x.DepartmentReview,
+                QPIReview = x.QPIReview
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IMSPerformanceIndexDto> CreateIpiAsync(
+        IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken = default)
+    {
+        var typeId = await GetDocumentTypeIdAsync("ML11", cancellationToken);
+
+        var entity = new IMSPerformanceIndex
+        {
+            DocumentTypeId = typeId,
+            DepartmentName = request.DepartmentName,
+            Standard = request.Standard,
+            MeasurementTitle = request.MeasurementTitle,
+            IMSPerformanceIndexFormula = request.IMSPerformanceIndexFormula,
+            Targets = request.Targets,
+            Responsibility = request.Responsibility,
+            DepartmentReview = request.DepartmentReview,
+            QPIReview = request.QPIReview
+        };
+
+        _db.IMSPerformanceIndex.Add(entity);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return new IMSPerformanceIndexDto
+        {
+            Id = entity.Id,
+            DepartmentName = entity.DepartmentName,
+            Standard = entity.Standard,
+            MeasurementTitle = entity.MeasurementTitle,
+            IMSPerformanceIndexFormula = entity.IMSPerformanceIndexFormula,
+            Targets = entity.Targets,
+            Responsibility = entity.Responsibility,
+            DepartmentReview = entity.DepartmentReview,
+            QPIReview = entity.QPIReview
+        };
+    }
+
+    public async Task<IMSPerformanceIndexDto?> UpdateIpiAsync(
+        int id,
+        IMSPerformanceIndexDto request,
+        CancellationToken cancellationToken = default)
+    {
+        var typeId = await GetDocumentTypeIdAsync("ML11", cancellationToken);
+
+        var entity = await _db.IMSPerformanceIndex
+            .FirstOrDefaultAsync(
+                x => x.Id == id && x.DocumentTypeId == typeId,
+                cancellationToken);
+
+        if (entity is null)
+            return null;
+
+        entity.DepartmentName = request.DepartmentName;
+        entity.Standard = request.Standard;
+        entity.MeasurementTitle = request.MeasurementTitle;
+        entity.IMSPerformanceIndexFormula = request.IMSPerformanceIndexFormula;
+        entity.Targets = request.Targets;
+        entity.Responsibility = request.Responsibility;
+        entity.DepartmentReview = request.DepartmentReview;
+        entity.QPIReview = request.QPIReview;
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return new IMSPerformanceIndexDto
+        {
+            Id = entity.Id,
+            DepartmentName = entity.DepartmentName,
+            Standard = entity.Standard,
+            MeasurementTitle = entity.MeasurementTitle,
+            IMSPerformanceIndexFormula = entity.IMSPerformanceIndexFormula,
+            Targets = entity.Targets,
+            Responsibility = entity.Responsibility,
+            DepartmentReview = entity.DepartmentReview,
+            QPIReview = entity.QPIReview
+        };
+    }
+
+    public async Task<bool> DeleteIpiAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var typeId = await GetDocumentTypeIdAsync("ML11", cancellationToken);
+
+        var entity = await _db.IMSPerformanceIndex
             .FirstOrDefaultAsync(
                 x => x.Id == id && x.DocumentTypeId == typeId,
                 cancellationToken);
@@ -497,7 +631,7 @@ public class MasterDataService : IMasterDataService
         if (entity is null)
             return false;
 
-        _db.QualityPerformanceIndex.Remove(entity);
+        _db.IMSPerformanceIndex.Remove(entity);
         await _db.SaveChangesAsync(cancellationToken);
 
         return true;
