@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Qms.Api.Services;
@@ -19,6 +20,8 @@ public class DCRPendingController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetPendingDCRs()
     {
+        Console.WriteLine("DCR PENDING CONTROLLER HIT");
+
         try
         {
             var pendingDCRs =

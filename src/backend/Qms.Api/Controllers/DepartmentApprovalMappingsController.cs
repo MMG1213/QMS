@@ -38,18 +38,29 @@ public class DepartmentApprovalMappingsController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("employees/{departmentId:int}")]
-    public async Task<IActionResult> GetEmployees(int departmentId)
+    // Active employees belonging to the selected department.
+    // These employees can be assigned as DCR Creators.
+    [HttpGet("creator-employees/{departmentId:int}")]
+    public async Task<IActionResult> GetCreatorEmployees(int departmentId)
     {
         try
         {
-            var result = await _service.GetEmployeesAsync(departmentId);
+            var result = await _service.GetCreatorEmployeesAsync(departmentId);
             return Ok(result);
         }
         catch (InvalidOperationException ex)
         {
             return NotFound(new { message = ex.Message });
         }
+    }
+
+    // All active employees, irrespective of department or role.
+    // These employees can be assigned as approvers.
+    [HttpGet("approver-employees")]
+    public async Task<IActionResult> GetApproverEmployees()
+    {
+        var result = await _service.GetApproverEmployeesAsync();
+        return Ok(result);
     }
 
     [HttpPost]
@@ -97,6 +108,18 @@ public class DepartmentApprovalMappingsController : ControllerBase
             id,
             dto,
             employeeId);
+
+        if (!result.Success)
+            return BadRequest(new { message = result.Message });
+
+        return Ok(new { message = result.Message });
+    }
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "QMS Admin")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var result = await _service.DeleteAsync(id);
 
         if (!result.Success)
             return BadRequest(new { message = result.Message });

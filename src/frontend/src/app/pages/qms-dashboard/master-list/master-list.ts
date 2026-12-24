@@ -1,4 +1,3 @@
-
 import {
   Component,
   HostListener,
@@ -10,7 +9,7 @@ import {
 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 
 import {
   MasterListService,
@@ -77,7 +76,7 @@ interface AddDocumentDraft {
 @Component({
   selector: 'app-master-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterOutlet],
   templateUrl: './master-list.html',
   styleUrl: './master-list.css',
   changeDetection: ChangeDetectionStrategy.Default
@@ -258,9 +257,6 @@ export class MasterListComponent implements OnInit {
       !this.selectedSpecialType;
   }
 
-  /**
-   * Document types available in the Add Document form.
-   */
   get addableDocumentTypes(): DocumentType[] {
 
     return this.documentTypes.filter(type =>
@@ -362,19 +358,16 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Document Number validation.
     if (!draft.documentNo.trim()) {
       this.addDocumentError = 'Document number is required.';
       return;
     }
 
-    // Document Title validation.
     if (!draft.title.trim()) {
       this.addDocumentError = 'Document title is required.';
       return;
     }
 
-    // Document Type validation.
     if (
       draft.documentTypeId === null ||
       !this.addableDocumentTypeIds.includes(
@@ -389,7 +382,6 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Department validation.
     if (
       draft.departmentId === null ||
       !this.departments.some(
@@ -401,7 +393,6 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Initial revision number validation.
     if (
       draft.revisionNumber === null ||
       !Number.isInteger(Number(draft.revisionNumber)) ||
@@ -412,7 +403,6 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Page count validation.
     if (
       draft.pageCount === null ||
       !Number.isInteger(Number(draft.pageCount)) ||
@@ -423,13 +413,11 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Revision date validation.
     if (!draft.revisionDate) {
       this.addDocumentError = 'Revision date is required.';
       return;
     }
 
-    // Build API request.
     const request: AddDocumentRequest = {
 
       documentNo: draft.documentNo.trim(),
@@ -469,10 +457,8 @@ export class MasterListComponent implements OnInit {
           response?.message ??
           'Document added successfully.';
 
-        // Show the first page after creating a new document.
         this.pageNumber = 1;
 
-        // Refresh the document table and summary counts.
         this.loadDocuments();
 
         this.cdr.markForCheck();
@@ -1771,19 +1757,16 @@ export class MasterListComponent implements OnInit {
 
     this.selectedStatusFilter = 'All';
 
-    // Clear Add Document state.
     this.isAddingDocument = false;
     this.addDocumentDraft = null;
     this.addDocumentError = '';
     this.addDocumentMessage = '';
 
-    // Clear ML02–ML06 edit state.
     this.editingDocumentId = null;
     this.editDraft = null;
     this.saveMessage = '';
     this.saveError = '';
 
-    // Clear ML01 state.
     this.editingML01Id = null;
     this.ml01EditDraft = null;
     this.isAddingML01 = false;
@@ -1791,7 +1774,6 @@ export class MasterListComponent implements OnInit {
     this.ml01SaveMessage = '';
     this.ml01SaveError = '';
 
-    // Clear special table state.
     this.editingMasterDataId = null;
     this.specialEditDraft = null;
     this.isAddingMasterData = false;
@@ -1883,7 +1865,6 @@ export class MasterListComponent implements OnInit {
     this.selectedStandard = '';
     this.pageNumber = 1;
 
-    // Clear Add Document state.
     this.isAddingDocument = false;
     this.addDocumentDraft = null;
     this.addDocumentError = '';
@@ -1924,17 +1905,24 @@ export class MasterListComponent implements OnInit {
 
     this.profileMenuOpen = false;
 
-    if (tab === 'MasterList') {
-      void this.router.navigate(['/qms/master-list']);
-      return;
-    }
+    switch (tab) {
 
-    if (tab === 'DCR') {
-      void this.router.navigate(['/qms/dcr']);
-      return;
-    }
+      case 'MasterList':
+        this.activeTab = 'MasterList';
+        void this.router.navigate(['/qms/master-list']);
+        break;
 
-    this.activeTab = tab;
+      case 'DCR':
+        this.activeTab = 'DCR';
+        void this.router.navigate(['/qms/dcr']);
+        break;
+
+      case 'Internal Audit':
+      case 'QPI':
+      case 'MRM':
+        this.activeTab = tab;
+        break;
+    }
   }
 
   selectDocumentType(type: DocumentType): void {
@@ -2388,6 +2376,9 @@ export class MasterListComponent implements OnInit {
   // --------------------------------------------------
 
   openSignupRequests(): void {
+    this.profileMenuOpen = false;
+    this.activeTab = 'Manage Permissions';
+  
     void this.router.navigate([
       '/qms/admin/manage-permissions'
     ]);
@@ -2407,7 +2398,6 @@ export class MasterListComponent implements OnInit {
       return;
     }
 
-    // Cancel Add Document first.
     if (this.isAddingDocument && !this.isSavingNewDocument) {
       this.cancelAddDocument();
       return;

@@ -1,3 +1,4 @@
+
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
@@ -20,41 +21,71 @@ public class PendingDCRService : IPendingDCRService
 
     public async Task<List<DCRPendingDto>> GetPendingDCRsAsync()
     {
+        Console.WriteLine("\n========== PENDING DCR DEBUG START ==========");
+
         // Get the logged-in user's database ID from the JWT.
         var userIdClaim = _httpContextAccessor.HttpContext?
             .User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
+        Console.WriteLine($"JWT User ID Claim: {userIdClaim}");
+
         if (!int.TryParse(userIdClaim, out var currentUserId))
         {
+            Console.WriteLine("ERROR: Unable to identify logged-in user.");
+
             throw new UnauthorizedAccessException(
                 "Unable to identify the logged-in user.");
         }
+
+        Console.WriteLine($"Logged-in AppUser ID: {currentUserId}");
 
         // Confirm that the logged-in user is active.
         var currentUserExists = await _context.AppUsers
             .AnyAsync(u => u.Id == currentUserId && u.IsActive);
 
+        Console.WriteLine($"Active user exists: {currentUserExists}");
+
         if (!currentUserExists)
         {
+            Console.WriteLine("ERROR: User is inactive or does not exist.");
+
             throw new UnauthorizedAccessException(
                 "The logged-in user is inactive or does not exist.");
         }
 
-        /*
-         * Get only stages which:
-         * 1. Are assigned to the logged-in user.
-         * 2. Are still Pending.
-         * 3. Belong to an active workflow.
-         * 4. Belong to a submitted or in-progress DCR.
-         * 5. Have no earlier Pending stage.
-         *
-         * This ensures that an approver sees a DCR only when
-         * it is actually their turn to approve it.
-         */
+        // Debug: Display all workflow stages assigned to this user.
+        var assignedStages = await _context.WorkflowStages
+            .Where(stage => stage.ApproverId == currentUserId)
+            .Select(stage => new
+            {
+                stage.Id,
+                stage.WorkflowInstanceId,
+                stage.StageOrder,
+                stage.ApproverId,
+                stage.Status
+            })
+            .ToListAsync();
+
+        Console.WriteLine("----- STAGES ASSIGNED TO CURRENT USER -----");
+
+        foreach (var assignedStage in assignedStages)
+        {
+            Console.WriteLine(
+                $"Stage ID: {assignedStage.Id}, " +
+                $"Workflow ID: {assignedStage.WorkflowInstanceId}, " +
+                $"Stage Order: {assignedStage.StageOrder}, " +
+                $"Approver ID: {assignedStage.ApproverId}, " +
+                $"Status: {assignedStage.Status}");
+        }
+
+        Console.WriteLine(
+            $"Total assigned stages: {assignedStages.Count}");
+
+        // Get only stages which are currently ready for this approver.
         var pendingStages = await _context.WorkflowStages
             .Where(stage =>
                 stage.ApproverId == currentUserId &&
-                stage.Status == "Pending" &&
+                stage.Status == "InProgress" &&
                 stage.WorkFlowInstance != null &&
                 stage.WorkFlowInstance.Status == "InProgress" &&
                 stage.WorkFlowInstance.DCRRequest != null &&
@@ -63,7 +94,7 @@ public class PendingDCRService : IPendingDCRService
 
                 !_context.WorkflowStages.Any(previousStage =>
                     previousStage.WorkflowInstanceId == stage.WorkflowInstanceId &&
-                    previousStage.Status == "Pending" &&
+                    previousStage.Status != "Approved" &&
                     previousStage.StageOrder < stage.StageOrder))
             .Include(stage => stage.WorkFlowInstance)
                 .ThenInclude(workflow => workflow!.DCRRequest)
@@ -77,6 +108,21 @@ public class PendingDCRService : IPendingDCRService
             .Include(stage => stage.DepartmentApprovalLevel)
             .OrderBy(stage => stage.WorkFlowInstance!.DCRRequest!.RequestDate)
             .ToListAsync();
+
+        Console.WriteLine("----- PENDING STAGES RESULT -----");
+        Console.WriteLine($"Pending stages found: {pendingStages.Count}");
+
+        foreach (var stage in pendingStages)
+        {
+            Console.WriteLine(
+                $"Stage ID: {stage.Id}, " +
+                $"Workflow ID: {stage.WorkflowInstanceId}, " +
+                $"Stage Order: {stage.StageOrder}, " +
+                $"Approver ID: {stage.ApproverId}, " +
+                $"Status: {stage.Status}, " +
+                $"DCR ID: {stage.WorkFlowInstance?.DCRRequest?.Id}, " +
+                $"DCR Reference: {stage.WorkFlowInstance?.DCRRequest?.ReferenceNumber}");
+        }
 
         var result = new List<DCRPendingDto>();
 
@@ -132,6 +178,9 @@ public class PendingDCRService : IPendingDCRService
                 ApprovalHistory = approvalHistory
             });
         }
+
+        Console.WriteLine($"Final DCR count returned: {result.Count}");
+        Console.WriteLine("========== PENDING DCR DEBUG END ==========\n");
 
         return result;
     }

@@ -130,29 +130,42 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "No workflow stages were found.");
             }
 
-            // 8. Find the current pending stage.
-            var currentStage = stages
-                .FirstOrDefault(s => s.Status == "Pending");
+            // 8. Find the currently active stage.
+            var activeStages = stages
+                .Where(s => s.Status == "InProgress")
+                .ToList();
 
-            if (currentStage == null)
+            if (activeStages.Count != 1)
             {
                 throw new InvalidOperationException(
-                    "There are no pending approval stages.");
+                    "Workflow must have exactly one active approval stage.");
             }
 
-            // 9. Verify that the logged-in user is
-            // the approver assigned to this stage.
+            var currentStage = activeStages[0];
+
+            // Ensure all previous stages have been approved.
+            bool previousStageNotApproved = stages.Any(s =>
+                s.StageOrder < currentStage.StageOrder &&
+                s.Status != "Approved");
+
+            if (previousStageNotApproved)
+            {
+                throw new InvalidOperationException(
+                    "Previous approval stages are not completed.");
+            }
+
+            // 9. Verify assigned approver.
             if (currentStage.ApproverId != approver.Id)
             {
                 throw new UnauthorizedAccessException(
                     "You are not the assigned approver for the current stage.");
             }
 
-            // 10. Update the current workflow stage.
+            // 10. Update current workflow stage.
             currentStage.Status = action;
             currentStage.ActionTakenAt = indiaTime;
 
-            // 11. Record the approval/rejection history.
+            // 11. Record approval/rejection history.
             var workflowAction = new WorkflowAction
             {
                 WorkflowStageId = currentStage.Id,
@@ -166,7 +179,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             _context.WorkflowActions.Add(workflowAction);
 
-            // 12. If rejected, stop the workflow.
+            // 12. Handle rejection.
             if (action == "Rejected")
             {
                 dcr.Status = "Rejected";
@@ -176,7 +189,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 workflow.Status = "Rejected";
                 workflow.CompletedAt = indiaTime;
 
-                // Mark remaining pending stages as skipped.
+                // Skip all remaining pending stages.
                 foreach (var stage in stages.Where(s =>
                     s.StageOrder > currentStage.StageOrder &&
                     s.Status == "Pending"))
@@ -190,15 +203,19 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 return;
             }
 
-            // 13. Check whether another approval stage exists.
+            // 13. Find the next pending stage.
             var nextStage = stages
-                .FirstOrDefault(s =>
+                .Where(s =>
                     s.StageOrder > currentStage.StageOrder &&
-                    s.Status == "Pending");
+                    s.Status == "Pending")
+                .OrderBy(s => s.StageOrder)
+                .FirstOrDefault();
 
             if (nextStage != null)
             {
-                // More approval stages remain.
+                // Activate the next approval level.
+                nextStage.Status = "InProgress";
+
                 dcr.Status = "InProgress";
                 dcr.UpdatedAt = indiaTime;
 
@@ -266,10 +283,8 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             _context.Documents.Add(document);
 
-            // Save to generate DocumentId.
             await _context.SaveChangesAsync();
 
-            // Create initial revision.
             var initialRevision = new DocumentRevision
             {
                 DocumentId = document.DocumentId,
@@ -280,7 +295,6 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             _context.DocumentRevisions.Add(initialRevision);
 
-            // Link the newly created document to the DCR.
             dcr.DocumentId = document.DocumentId;
         }
 
@@ -310,7 +324,6 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "Cannot revise an obsolete document.");
             }
 
-            // Ensure no newer revision was added after submission.
             int actualCurrentRevision = document.Revisions
                 .Select(r => r.RevisionNumber)
                 .DefaultIfEmpty(0)

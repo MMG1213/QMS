@@ -1,36 +1,82 @@
 
-<div class="dcr-container">
+<div class="dcr-shell" [class.sidebar-collapsed]="sidebarCollapsed">
 
-    <header class="dcr-header">
-      <div>
-        <h2>Document Change Request</h2>
-        <p>Manage document additions, revisions and obsolete requests</p>
+  <aside class="dcr-sidebar">
+
+    <div class="sidebar-heading">
+
+      <div class="sidebar-brand" *ngIf="!sidebarCollapsed">
+        <span class="sidebar-title">DOCUMENT CONTROL</span>
+        <span class="sidebar-subtitle">DCR Management</span>
       </div>
-    </header>
-  
-    <nav class="dcr-navigation">
-  
-      <a routerLink="raise"
+
+      <button
+        class="sidebar-toggle"
+        (click)="toggleSidebar()"
+        [attr.aria-label]="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        [title]="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'">
+        {{ sidebarCollapsed ? '»' : '«' }}
+      </button>
+
+    </div>
+
+    <nav class="sidebar-navigation">
+
+      <a routerLink="/qms/dcr"
          routerLinkActive="active"
-         [routerLinkActiveOptions]="{ exact: true }">
-        Raise DCR
+         [routerLinkActiveOptions]="{ exact: true }"
+         title="Home">
+        <span class="nav-icon">⌂</span>
+        <span class="nav-label" *ngIf="!sidebarCollapsed">Home</span>
       </a>
-  
-      <a routerLink="my-requests"
-         routerLinkActive="active">
-        My Requests
+
+      <div class="nav-section-label" *ngIf="!sidebarCollapsed">
+        WORKSPACE
+      </div>
+
+      <a routerLink="/qms/dcr/raise"
+         routerLinkActive="active"
+         title="Raise DCR">
+        <span class="nav-icon">＋</span>
+        <span class="nav-label" *ngIf="!sidebarCollapsed">Raise DCR</span>
       </a>
-  
-      <a routerLink="pending-approvals"
-         routerLinkActive="active">
-        Pending Approvals
+
+      <a routerLink="/qms/dcr/my-requests"
+         routerLinkActive="active"
+         title="My Requests">
+        <span class="nav-icon">▤</span>
+        <span class="nav-label" *ngIf="!sidebarCollapsed">My Requests</span>
       </a>
-  
+
+      <a routerLink="/qms/dcr/pending-approvals"
+         routerLinkActive="active"
+         title="Pending Approvals">
+        <span class="nav-icon">◷</span>
+        <span class="nav-label" *ngIf="!sidebarCollapsed">Pending Approvals</span>
+      </a>
+
+      <div class="nav-section-label" *ngIf="!sidebarCollapsed">
+        RECORDS
+      </div>
+
+      <a routerLink="/qms/dcr/history"
+         routerLinkActive="active"
+         title="History">
+        <span class="nav-icon">↺</span>
+        <span class="nav-label" *ngIf="!sidebarCollapsed">History</span>
+      </a>
+
     </nav>
-  
-    <main class="dcr-content">
-      <router-outlet></router-outlet>
-    </main>
-  
-  </div>
-  
+
+    <div class="sidebar-footer" *ngIf="!sidebarCollapsed">
+      <span class="footer-indicator"></span>
+      <span>Document Control System</span>
+    </div>
+
+  </aside>
+
+  <main class="dcr-main">
+    <router-outlet></router-outlet>
+  </main>
+
+</div>

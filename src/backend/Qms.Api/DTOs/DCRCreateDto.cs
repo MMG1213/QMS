@@ -1,5 +1,6 @@
 
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
 
 namespace Qms.Api.DTOs;
 
@@ -28,6 +29,16 @@ public class DCRCreateDto
     [MaxLength(100)]
     public string? DocumentNo { get; set; }
 
+    public int? CurrentRevisionNumber { get; set; }
+
+    public int? NewRevisionNumber { get; set; }
+
+    public DateOnly? EffectiveDateofImplementation { get; set; }
+
+    // Manually entered by the employee for now.
+    [MaxLength(150)]
+    public string? ProcessOwnerName { get; set; }
+
     [MaxLength(2000)]
     public string? DescriptionBeforechange { get; set; }
 
@@ -36,4 +47,7 @@ public class DCRCreateDto
 
     [MaxLength(2000)]
     public string? Reasonforchange { get; set; }
+
+    // Optional attachment uploaded with the DCR.
+    public IFormFile? Attachment { get; set; }
 }
