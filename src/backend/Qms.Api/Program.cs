@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using Microsoft.AspNetCore.Routing;
 using Qms.Api.Data;
 using Qms.Api.Models;
 using Qms.Api.Services;
-using Microsoft.AspNetCore.Routing;
 using Qms.Api.Services.Interfaces;
 using Qms.Api.Services.Implementations;
 
@@ -29,10 +30,13 @@ builder.Services.AddScoped<IDocumentTypeAdminService, DocumentTypeAdminService>(
 builder.Services.AddScoped<IDocumentApprovalMatrixService, DocumentApprovalMatrixService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IDCRService, DCRService>();
+
 builder.Services.AddScoped<
     IWorkflowApprovalService,
     WorkflowApprovalService>();
+
 builder.Services.AddScoped<IPendingDCRService, PendingDCRService>();
+
 // Controllers
 builder.Services.AddControllers();
 
@@ -166,11 +170,32 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddScoped<IDepartmentApprovalMappingService, DepartmentApprovalMappingService>();
+// Department approval mapping service
+builder.Services.AddScoped<
+    IDepartmentApprovalMappingService,
+    DepartmentApprovalMappingService>();
 
-// Swagger services
+// Swagger services with JWT Bearer authentication
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter your JWT access token."
+    });
+
+    options.AddSecurityRequirement(document =>
+        new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+        });
+});
 
 var app = builder.Build();
 

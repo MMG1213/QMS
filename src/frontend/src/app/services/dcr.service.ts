@@ -9,20 +9,83 @@ export interface DCRCreateRequest {
   standard: string;
   requestType: string;
   documentTypeName: string;
+
   documentId?: number | null;
   documentTitle?: string | null;
   documentNo?: string | null;
+
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+
+  effectiveDateofImplementation?: string | null;
+  processOwnerId?: number | null;
+
   descriptionBeforechange?: string | null;
   descriptionAfterchange?: string | null;
   reasonforchange?: string | null;
+
+  attachment?: File | null;
 }
 
-// Response type can be refined after checking
-// the actual response returned by DCRController.
+// Response returned after creating a DCR
 export interface DCRCreateResponse {
+  success?: boolean;
   message?: string;
-  dcrRequestId?: number;
-  dcrReferenceNumber?: string;
+  referenceNumber?: string;
+}
+
+// Approval history item
+export interface DCRApprovalHistory {
+  stageOrder: number;
+  approverName: string;
+  action: string;
+  comments?: string | null;
+  actionAt: string;
+}
+
+// Individual pending DCR
+export interface DCRPending {
+  dcrRequestId: number;
+  referenceNumber: string;
+  requestDate: string;
+  employeeName: string;
+  departmentName: string;
+  requestType: string;
+  documentTypeName: string;
+  documentNo?: string | null;
+  documentTitle?: string | null;
+  descriptionBeforechange?: string | null;
+  descriptionAfterchange?: string | null;
+  reasonforchange?: string | null;
+  currentStageOrder: number;
+  currentApprovalType: string;
+  approvalHistory: DCRApprovalHistory[];
+}
+
+// Response returned by GET /api/DCRPending
+export interface DCRPendingResponse {
+  success: boolean;
+  count: number;
+  data: DCRPending[];
+}
+
+// Response for creator's DCR list
+export interface DCRCreatorResponse {
+  success: boolean;
+  count: number;
+  data: DCRPending[];
+}
+
+// Request sent to POST /api/DCRApproval/{dcrRequestId}
+export interface DCRApprovalRequest {
+  action: 'Approved' | 'Rejected';
+  comments?: string | null;
+}
+
+// Response returned after approval/rejection
+export interface DCRApprovalResponse {
+  success: boolean;
+  message: string;
 }
 
 @Injectable({
@@ -35,22 +98,116 @@ export class DcrService {
   constructor(private http: HttpClient) {}
 
   // Create a new Document Change Request
+  // FormData supports both normal fields and file upload.
   createDCR(
     request: DCRCreateRequest
   ): Observable<DCRCreateResponse> {
 
+    const formData = new FormData();
+
+    formData.append('requestDate', request.requestDate);
+    formData.append('standard', request.standard);
+    formData.append('requestType', request.requestType);
+    formData.append('documentTypeName', request.documentTypeName);
+
+    if (request.documentId != null) {
+      formData.append('documentId', String(request.documentId));
+    }
+
+    if (request.documentTitle != null) {
+      formData.append('documentTitle', request.documentTitle);
+    }
+
+    if (request.documentNo != null) {
+      formData.append('documentNo', request.documentNo);
+    }
+
+    if (request.currentRevisionNumber != null) {
+      formData.append(
+        'currentRevisionNumber',
+        String(request.currentRevisionNumber)
+      );
+    }
+
+    if (request.newRevisionNumber != null) {
+      formData.append(
+        'newRevisionNumber',
+        String(request.newRevisionNumber)
+      );
+    }
+
+    if (request.effectiveDateofImplementation) {
+      formData.append(
+        'effectiveDateofImplementation',
+        request.effectiveDateofImplementation
+      );
+    }
+
+    if (request.processOwnerId != null) {
+      formData.append(
+        'processOwnerId',
+        String(request.processOwnerId)
+      );
+    }
+
+    if (request.descriptionBeforechange != null) {
+      formData.append(
+        'descriptionBeforechange',
+        request.descriptionBeforechange
+      );
+    }
+
+    if (request.descriptionAfterchange != null) {
+      formData.append(
+        'descriptionAfterchange',
+        request.descriptionAfterchange
+      );
+    }
+
+    if (request.reasonforchange != null) {
+      formData.append(
+        'reasonforchange',
+        request.reasonforchange
+      );
+    }
+
+    // Attach the selected file, if provided.
+    if (request.attachment) {
+      formData.append(
+        'attachment',
+        request.attachment,
+        request.attachment.name
+      );
+    }
+
     return this.http.post<DCRCreateResponse>(
       `${this.apiUrl}/DCR`,
-      request
+      formData
     );
   }
 
   // Get pending DCRs assigned to the logged-in approver
-  getPendingDCRs(): Observable<any[]> {
-
-    return this.http.get<any[]>(
+  getPendingDCRs(): Observable<DCRPendingResponse> {
+    return this.http.get<DCRPendingResponse>(
       `${this.apiUrl}/DCRPending`
     );
   }
 
+  // Get DCRs submitted by the logged-in creator
+  getMyDCRs(): Observable<DCRCreatorResponse> {
+    return this.http.get<DCRCreatorResponse>(
+      `${this.apiUrl}/DCR/MyRequests`
+    );
+  }
+
+  // Approve or reject a DCR
+  approveOrRejectDCR(
+    dcrRequestId: number,
+    request: DCRApprovalRequest
+  ): Observable<DCRApprovalResponse> {
+    return this.http.post<DCRApprovalResponse>(
+      `${this.apiUrl}/DCRApproval/${dcrRequestId}`,
+      request
+    );
+  }
 }

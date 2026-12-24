@@ -34,7 +34,6 @@ public class DCRService : IDCRService
         }
 
         // 2. Start a serializable transaction.
-        // This protects sequential number generation from concurrent requests.
         await using var transaction =
             await _context.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable);
@@ -116,27 +115,10 @@ public class DCRService : IDCRService
                     "You are not authorized to raise DCR requests.");
             }
 
-            // 8. Retrieve Department Head as Process Owner.
-            var departmentHeads = await _context.AppUsers
-                .Where(u =>
-                    u.DepartmentId == departmentId &&
-                    u.Role == QmsRole.DepartmentHead &&
-                    u.IsActive)
-                .ToListAsync();
-
-            if (departmentHeads.Count == 0)
-            {
-                throw new InvalidOperationException(
-                    "No active Department Head is configured for this department.");
-            }
-
-            if (departmentHeads.Count > 1)
-            {
-                throw new InvalidOperationException(
-                    "Multiple active Department Heads were found.");
-            }
-
-            var departmentHead = departmentHeads[0];
+            // 8. Process Owner is temporarily null.
+            // Department Head name will be populated later
+            // when the DepartHeadNames column is added to QMSDepartments.
+            // Process Owner does not control the approval workflow.
 
             // 9. Retrieve document type.
             DocumentType? documentType = null;
@@ -425,7 +407,7 @@ public class DCRService : IDCRService
 
                 NewRevisionNumber = newRevisionNumber,
 
-                ProcessOwnerId = departmentHead.Id,
+                ProcessOwnerId = null,
 
                 DescriptionBeforechange =
                     request.DescriptionBeforechange,
@@ -464,8 +446,13 @@ public class DCRService : IDCRService
             await _context.SaveChangesAsync();
 
             // 17. Create workflow stages.
-            foreach (var level in approvalLevels)
+            // First approval level starts InProgress.
+            // All remaining levels wait as Pending.
+
+            for (int i = 0; i < approvalLevels.Count; i++)
             {
+                var level = approvalLevels[i];
+
                 var workflowStage = new WorkflowStage
                 {
                     WorkflowInstanceId = workflowInstance.Id,
@@ -476,7 +463,7 @@ public class DCRService : IDCRService
 
                     ApproverId = approverLookup[level.ApproverEmployeeId],
 
-                    Status = "Pending"
+                    Status = i == 0 ? "InProgress" : "Pending"
                 };
 
                 _context.WorkflowStages.Add(workflowStage);

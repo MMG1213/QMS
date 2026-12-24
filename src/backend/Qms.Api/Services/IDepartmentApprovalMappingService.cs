@@ -9,17 +9,22 @@ public interface IDepartmentApprovalMappingService
 
     Task<DepartmentApprovalMappingDto?> GetByIdAsync(int id);
 
-    Task<List<ApprovalMappingEmployeeDto>> GetEmployeesAsync(
+    // Active employees belonging to the selected department.
+    Task<List<ApprovalMappingEmployeeDto>> GetCreatorEmployeesAsync(
         int departmentId);
 
+    // All active employees, irrespective of department or role.
+    Task<List<ApprovalMappingEmployeeDto>> GetApproverEmployeesAsync();
+
     Task<(bool Success, string Message, int? MappingId, int? ConfigVersion)>
-        CreateAsync(CreateDepartmentApprovalMappingDto dto,
+        CreateAsync(
+            CreateDepartmentApprovalMappingDto dto,
             string createdByEmployeeId);
 
     Task<(bool Success, string Message)> UpdateAsync(
-    int id,
-    UpdateDepartmentApprovalMappingDto dto,
-    string createdByEmployeeId);
+        int id,
+        UpdateDepartmentApprovalMappingDto dto,
+        string createdByEmployeeId);
 
     Task<(bool Success, string Message)> DeleteAsync(int id);
 }

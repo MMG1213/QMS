@@ -13,7 +13,7 @@ import {
   Validators
 } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
 
 import {
   AdminCreateUserRequest,
@@ -135,6 +135,7 @@ export class AdminSignupRequestsComponent implements OnInit {
 
   // Department approval mappings state
   approvalMappings: DepartmentApprovalMappingDto[] = [];
+  creatorEmployees: ApprovalMappingEmployeeDto[] = [];
   approvalMappingEmployees: ApprovalMappingEmployeeDto[] = [];
   isLoadingApprovalMappings = false;
   isLoadingMappingEmployees = false;
@@ -197,10 +198,8 @@ export class AdminSignupRequestsComponent implements OnInit {
   }
 
   get departmentCreatorEmployees(): ApprovalMappingEmployeeDto[] {
-    // DCR creators must belong to the selected department.
-    return this.approvalMappingEmployees.filter(employee =>
-      employee.departmentId === this.selectedMappingDepartmentId
-    );
+    // The backend already filters active employees by the selected department.
+    return this.creatorEmployees;
   }
 
   // Dynamic columns for the existing mappings table (excluding QMSFinal).
@@ -1010,6 +1009,7 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.creatorSearchText = '';
     this.departmentSearchText = '';
 
+    this.creatorEmployees = [];
     this.approvalMappingEmployees = [];
 
     // Keep the existing approval levels and final approver.
@@ -1020,29 +1020,43 @@ export class AdminSignupRequestsComponent implements OnInit {
     }
   }
 
-  loadMappingEmployees(_departmentId: number): void {
+  loadMappingEmployees(departmentId: number): void {
+    if (departmentId <= 0) {
+      this.creatorEmployees = [];
+      this.approvalMappingEmployees = [];
+      return;
+    }
+
     this.isLoadingMappingEmployees = true;
     this.approvalMappingsError = '';
-    this.adminUsersService.getAdminUsers().pipe(finalize(() => {
-      this.isLoadingMappingEmployees = false;
-      this.cdr.detectChanges();
-    })).subscribe({
-      next: users => {
-        const allUsers = (Array.isArray(users) ? users : []) as unknown as Array<{
-          employeeId: string; fullName: string; role: string; departmentId: number | null; isActive?: boolean;
-        }>;
-        this.approvalMappingEmployees = allUsers.filter(user => user.isActive !== false).map(user => ({
-          employeeId: user.employeeId,
-          fullName: user.fullName,
-          role: user.role,
-          departmentId: user.departmentId
-        } as ApprovalMappingEmployeeDto));
-      },
-      error: (error: HttpErrorResponse) => {
-        this.approvalMappingEmployees = [];
-        this.approvalMappingsError = this.getErrorMessage(error, 'Unable to load employee login IDs.');
-      }
-    });
+
+    forkJoin({
+      creators: this.approvalMappingService.getCreatorEmployeesByDepartment(departmentId),
+      approvers: this.approvalMappingService.getApproverEmployees()
+    })
+      .pipe(
+        finalize(() => {
+          this.isLoadingMappingEmployees = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
+        next: response => {
+          // Active employees belonging to the selected department.
+          this.creatorEmployees = response.creators ?? [];
+
+          // All active employees, regardless of department or role.
+          this.approvalMappingEmployees = response.approvers ?? [];
+        },
+        error: (error: HttpErrorResponse) => {
+          this.creatorEmployees = [];
+          this.approvalMappingEmployees = [];
+          this.approvalMappingsError = this.getErrorMessage(
+            error,
+            'Unable to load employees for approval mapping.'
+          );
+        }
+      });
   }
 
   onCreatorDropdownChange(value: string): void {
@@ -1136,6 +1150,7 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.selectedCreatorEmployeeIds = [];
     this.creatorDropdownSelection = '';
 
+    this.creatorEmployees = [];
     this.approvalMappingEmployees = [];
     this.approvalMappingApprovalLevels = [];
 

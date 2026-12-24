@@ -1801,7 +1801,11 @@
 
     </section>
 
-  } @else {
+  } @else if (
+    activeTab === 'Internal Audit' ||
+    activeTab === 'QPI' ||
+    activeTab === 'MRM'
+  ) {
 
     <!-- COMING SOON -->
     <section class="coming-soon" aria-live="polite">
@@ -1839,6 +1843,11 @@
       </p>
 
     </section>
+
+  } @else {
+
+    <router-outlet></router-outlet>
+
   }
 
 </main>

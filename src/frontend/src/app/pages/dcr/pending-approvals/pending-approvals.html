@@ -1,1 +1,174 @@
-<p>pending-approvals works!</p>
+
+<div class="pending-approvals">
+
+    <div class="page-header">
+      <div>
+        <h2>Pending Approvals</h2>
+        <p>Review and process document change requests.</p>
+      </div>
+  
+      <span class="count-badge">
+        {{ pendingDCRs.length }} Pending
+      </span>
+    </div>
+  
+    <div *ngIf="successMessage" class="success-message">
+      {{ successMessage }}
+    </div>
+  
+    <div *ngIf="errorMessage" class="error-message">
+      {{ errorMessage }}
+    </div>
+  
+    <div *ngIf="isLoading" class="message">
+      Loading pending DCRs...
+    </div>
+  
+    <div
+      *ngIf="!isLoading && pendingDCRs.length === 0"
+      class="empty-message">
+      No pending DCRs found.
+    </div>
+  
+    <div
+      *ngFor="let dcr of pendingDCRs"
+      class="dcr-card">
+  
+      <div class="card-header">
+        <div>
+          <h3>{{ dcr.referenceNumber }}</h3>
+          <span class="request-date">
+            {{ dcr.requestDate }}
+          </span>
+        </div>
+  
+        <span class="stage-badge">
+          Stage {{ dcr.currentStageOrder }}
+        </span>
+      </div>
+  
+      <div class="details-grid">
+  
+        <div class="detail">
+          <label>Employee</label>
+          <p>{{ dcr.employeeName }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Department</label>
+          <p>{{ dcr.departmentName }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Request Type</label>
+          <p>{{ dcr.requestType }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Document Type</label>
+          <p>{{ dcr.documentTypeName }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Document Number</label>
+          <p>{{ dcr.documentNo || '-' }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Document Title</label>
+          <p>{{ dcr.documentTitle || '-' }}</p>
+        </div>
+  
+      </div>
+  
+      <div class="change-section">
+        <h4>Change Details</h4>
+  
+        <div class="detail">
+          <label>Description Before Change</label>
+          <p>{{ dcr.descriptionBeforechange || '-' }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Description After Change</label>
+          <p>{{ dcr.descriptionAfterchange || '-' }}</p>
+        </div>
+  
+        <div class="detail">
+          <label>Reason for Change</label>
+          <p>{{ dcr.reasonforchange || '-' }}</p>
+        </div>
+      </div>
+  
+      <div class="approval-info">
+        <span>
+          Approval Stage: {{ dcr.currentStageOrder }}
+        </span>
+  
+        <span>
+          Approval Type: {{ dcr.currentApprovalType }}
+        </span>
+      </div>
+  
+      <!-- Approval and rejection buttons -->
+      <div
+        class="action-buttons"
+        *ngIf="rejectingDcrId !== dcr.dcrRequestId">
+  
+        <button
+          type="button"
+          class="accept-btn"
+          [disabled]="isSubmitting"
+          (click)="acceptDCR(dcr)">
+          Accept
+        </button>
+  
+        <button
+          type="button"
+          class="reject-btn"
+          [disabled]="isSubmitting"
+          (click)="openRejectForm(dcr)">
+          Reject
+        </button>
+  
+      </div>
+  
+      <!-- Rejection reason form -->
+      <div
+        class="rejection-form"
+        *ngIf="rejectingDcrId === dcr.dcrRequestId">
+  
+        <label>Reason for Rejection *</label>
+  
+        <textarea
+          [(ngModel)]="rejectionComments"
+          placeholder="Enter the reason for rejecting this DCR..."
+          rows="4">
+        </textarea>
+  
+        <div class="action-buttons">
+  
+          <button
+            type="button"
+            class="reject-btn"
+            [disabled]="isSubmitting"
+            (click)="rejectDCR(dcr)">
+            Confirm Rejection
+          </button>
+  
+          <button
+            type="button"
+            class="cancel-btn"
+            [disabled]="isSubmitting"
+            (click)="cancelReject()">
+            Cancel
+          </button>
+  
+        </div>
+  
+      </div>
+  
+    </div>
+  
+  </div>
+  
