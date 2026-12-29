@@ -25,8 +25,8 @@ export interface Department {
   departmentId: number;
   departmentCode: string;
   departmentName: string;
+  departmentHeadName: string | null;
 }
-
 export interface DocumentRevision {
   id: number;
   revisionNumber: number;

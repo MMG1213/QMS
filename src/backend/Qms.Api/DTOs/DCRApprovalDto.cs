@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 
 namespace Qms.Api.DTOs;
@@ -11,4 +10,6 @@ public class DCRApprovalDto
 
     [MaxLength(1000)]
     public string? Comments { get; set; }
+
+    public DateOnly? EffectiveDateofImplementation { get; set; }
 }
