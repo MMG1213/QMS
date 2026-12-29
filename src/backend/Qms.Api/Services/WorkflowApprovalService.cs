@@ -72,6 +72,9 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     DateTime.UtcNow,
                     "India Standard Time");
 
+            DateOnly indiaDate =
+                DateOnly.FromDateTime(indiaTime);
+
             // 4. Retrieve active logged-in approver.
             var approver = await _context.AppUsers
                 .FirstOrDefaultAsync(u =>
@@ -120,6 +123,9 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             // 7. Retrieve workflow stages in sequence.
             var stages = await _context.WorkflowStages
+                .Include(s => s.DepartmentApprovalLevel)
+                    .ThenInclude(level =>
+                        level!.DepartmentApprovalMapping)
                 .Where(s => s.WorkflowInstanceId == workflow.Id)
                 .OrderBy(s => s.StageOrder)
                 .ToListAsync();
@@ -161,11 +167,78 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "You are not the assigned approver for the current stage.");
             }
 
-            // 10. Update current workflow stage.
+            // 10. Identify the current approval type.
+            string approvalType =
+                currentStage.DepartmentApprovalLevel?.ApprovalType
+                ?? string.Empty;
+
+            bool isQmsFinalStage =
+                string.Equals(
+                    approvalType,
+                    "QMSFinal",
+                    StringComparison.OrdinalIgnoreCase);
+
+            bool isDepartmentStage =
+                string.Equals(
+                    approvalType,
+                    "Department",
+                    StringComparison.OrdinalIgnoreCase);
+
+            // 11. Find the next pending stage.
+            var nextStage = stages
+                .Where(s =>
+                    s.StageOrder > currentStage.StageOrder &&
+                    s.Status == "Pending")
+                .OrderBy(s => s.StageOrder)
+                .FirstOrDefault();
+
+            // 12. Validate the effective date.
+            if (isQmsFinalStage)
+            {
+                // QMSFinal must be the last approval stage.
+                if (nextStage != null)
+                {
+                    throw new InvalidOperationException(
+                        "QMS Final approval must be the last workflow stage.");
+                }
+
+                // Effective date is mandatory only for QMSFinal approval.
+                if (action == "Approved" &&
+                    !request.EffectiveDateofImplementation.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Effective Date of Implementation is required for QMS Final approval.");
+                }
+            }
+            else
+            {
+                // Other approval stages must not submit an effective date.
+                if (request.EffectiveDateofImplementation.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Only QMS Final approval can provide the Effective Date of Implementation.");
+                }
+
+                // The final workflow stage must be QMSFinal.
+                if (action == "Approved" && nextStage == null)
+                {
+                    throw new InvalidOperationException(
+                        "The last workflow stage must be QMS Final approval.");
+                }
+            }
+
+            // 13. Identify the correct Department Head.
+            bool isCorrectDepartmentHead =
+                isDepartmentStage &&
+                currentStage.DepartmentApprovalLevel?
+                    .DepartmentApprovalMapping?.DepartmentId
+                    == dcr.DepartmentId;
+
+            // 14. Update current workflow stage.
             currentStage.Status = action;
             currentStage.ActionTakenAt = indiaTime;
 
-            // 11. Record approval/rejection history.
+            // 15. Record approval/rejection history.
             var workflowAction = new WorkflowAction
             {
                 WorkflowStageId = currentStage.Id,
@@ -179,7 +252,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             _context.WorkflowActions.Add(workflowAction);
 
-            // 12. Handle rejection.
+            // 16. Handle rejection.
             if (action == "Rejected")
             {
                 dcr.Status = "Rejected";
@@ -203,17 +276,23 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 return;
             }
 
-            // 13. Find the next pending stage.
-            var nextStage = stages
-                .Where(s =>
-                    s.StageOrder > currentStage.StageOrder &&
-                    s.Status == "Pending")
-                .OrderBy(s => s.StageOrder)
-                .FirstOrDefault();
+            // 17. Save ApprovalDate only for the correct Department Head.
+            if (isCorrectDepartmentHead &&
+                dcr.ApprovalDate == null)
+            {
+                dcr.ApprovalDate = indiaDate;
+            }
 
+            // 18. Save EffectiveDate only for QMS Final approval.
+            if (isQmsFinalStage)
+            {
+                dcr.EffectiveDateofImplementation =
+                    request.EffectiveDateofImplementation!.Value;
+            }
+
+            // 19. Activate the next approval stage if one exists.
             if (nextStage != null)
             {
-                // Activate the next approval level.
                 nextStage.Status = "InProgress";
 
                 dcr.Status = "InProgress";
@@ -225,11 +304,11 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 return;
             }
 
-            // 14. All approval stages are complete.
+            // 20. All approval stages are complete.
             // Perform the final document operation.
             await FinalizeDCRAsync(dcr, indiaTime);
 
-            // 15. Complete workflow and DCR.
+            // 21. Complete workflow and DCR.
             dcr.Status = "Approved";
             dcr.FinalizedAt = indiaTime;
             dcr.UpdatedAt = indiaTime;
@@ -261,6 +340,12 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "Document number and title are required.");
             }
 
+            if (string.IsNullOrWhiteSpace(dcr.Standard))
+            {
+                throw new InvalidOperationException(
+                    "Standard is required for document addition.");
+            }
+
             bool documentExists = await _context.Documents
                 .AnyAsync(d => d.DocumentNo == dcr.DocumentNo);
 
@@ -276,6 +361,10 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 Title = dcr.DocumentTitle,
                 DocumentTypeId = dcr.DocumentTypeId,
                 DepartmentId = dcr.DepartmentId,
+
+                // Save the selected Standard into Master List.
+                Standard = dcr.Standard.Trim(),
+
                 RetentionPeriod = null,
                 Status = "Active",
                 ObseleteDate = null
@@ -354,6 +443,8 @@ public class WorkflowApprovalService : IWorkflowApprovalService
             };
 
             _context.DocumentRevisions.Add(newRevision);
+
+            // Standard remains unchanged during Revision.
         }
 
         // OBSOLETE
@@ -385,6 +476,8 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             document.ObseleteDate =
                 DateOnly.FromDateTime(indiaTime);
+
+            // Standard remains unchanged during Obsolete.
         }
         else
         {

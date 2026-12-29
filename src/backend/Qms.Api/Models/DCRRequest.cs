@@ -27,8 +27,7 @@ public class DCRRequest
     public int? NewRevisionNumber { get; set; }
 
     public DateOnly? EffectiveDateofImplementation { get; set; }
-    public int? ProcessOwnerId { get; set; }
-    public AppUser? ProcessOwner { get; set; }
+   public string? ProcessOwnerName { get; set; }
 
     public DateOnly? ApprovalDate { get; set; }
 

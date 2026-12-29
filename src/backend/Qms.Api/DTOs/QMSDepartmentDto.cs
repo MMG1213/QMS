@@ -8,4 +8,6 @@ public class QMSDepartmentDto
     public string DepartmentCode { get; set; } = string.Empty;
 
     public string DepartmentName { get; set; } = string.Empty;
+
+    public string? DepartmentHeadName { get; set; }
 }

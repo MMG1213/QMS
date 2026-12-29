@@ -1,5 +1,6 @@
 
 using System.Security.Claims;
+using System.IO;
 using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
 using Qms.Api.DTOs;
@@ -164,14 +165,35 @@ public class PendingDCRService : IPendingDCRService
                 RequestType = dcr.RequestType,
                 DocumentTypeName = dcr.DocumentType?.TypeName ?? string.Empty,
 
+                Standard = dcr.Standard,
+
                 DocumentNo = dcr.DocumentNo,
                 DocumentTitle = dcr.DocumentTitle,
+
+                CurrentRevisionNumber = dcr.CurrentRevisionNumber,
+                NewRevisionNumber = dcr.NewRevisionNumber,
+
+                EffectiveDateofImplementation =
+                    dcr.EffectiveDateofImplementation,
+
+                ProcessOwnerName = dcr.ProcessOwnerName,
+                ApprovalDate = dcr.ApprovalDate,
 
                 DescriptionBeforechange = dcr.DescriptionBeforechange,
                 DescriptionAfterchange = dcr.DescriptionAfterchange,
                 Reasonforchange = dcr.Reasonforchange,
 
+                // Attachment details
+                HasAttachment =
+                    !string.IsNullOrWhiteSpace(dcr.AttachmentPath),
+
+                AttachmentFileName =
+                    !string.IsNullOrWhiteSpace(dcr.AttachmentPath)
+                        ? Path.GetFileName(dcr.AttachmentPath)
+                        : null,
+
                 CurrentStageOrder = stage.StageOrder,
+
                 CurrentApprovalType =
                     stage.DepartmentApprovalLevel?.ApprovalType ?? string.Empty,
 

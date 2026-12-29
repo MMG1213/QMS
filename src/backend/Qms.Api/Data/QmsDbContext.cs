@@ -153,11 +153,8 @@ public class QmsDbContext : DbContext
          .OnDelete(DeleteBehavior.Restrict);
 
      // Process Owner
-     entity.HasOne(x => x.ProcessOwner)
-         .WithMany()
-         .HasForeignKey(x => x.ProcessOwnerId)
-         .OnDelete(DeleteBehavior.Restrict);
-
+     entity.Property(d => d.ProcessOwnerName)
+    .HasMaxLength(150);
      // Employee who created the DCR
      entity.HasOne(x => x.CreatedByUser)
          .WithMany()
@@ -476,6 +473,10 @@ public class QmsDbContext : DbContext
             entity.Property(d => d.Status).HasMaxLength(20).HasDefaultValue("Active")
             .IsRequired();
             entity.Property(d => d.ObseleteDate).HasColumnType("date");
+
+            entity.Property(d => d.Standard)
+    .HasMaxLength(450)
+    .IsRequired(false);
 
             entity.HasIndex(d => new
             {

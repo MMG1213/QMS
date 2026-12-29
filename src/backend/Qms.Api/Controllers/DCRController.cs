@@ -20,8 +20,9 @@ public class DCRController : ControllerBase
 
     // POST: api/DCR
     [HttpPost]
+    [Consumes("multipart/form-data")]
     public async Task<IActionResult> CreateDCR(
-        [FromBody] DCRCreateDto request)
+        [FromForm] DCRCreateDto request)
     {
         try
         {
@@ -32,7 +33,7 @@ public class DCRController : ControllerBase
             {
                 success = true,
                 message = "DCR submitted successfully.",
-                referenceNumber = referenceNumber
+                referenceNumber
             });
         }
         catch (UnauthorizedAccessException ex)

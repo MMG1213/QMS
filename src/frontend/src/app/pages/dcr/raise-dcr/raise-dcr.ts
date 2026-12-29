@@ -2,7 +2,9 @@
 import {
   Component,
   OnInit,
-  ChangeDetectorRef
+  ChangeDetectorRef,
+  ElementRef,
+  ViewChild
 } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
@@ -43,6 +45,13 @@ interface ExistingDocumentOption {
   styleUrl: './raise-dcr.css'
 })
 export class RaiseDcr implements OnInit {
+
+  // ==========================================
+  // FILE INPUT REFERENCE
+  // ==========================================
+
+  @ViewChild('attachmentInput')
+  attachmentInput!: ElementRef<HTMLInputElement>;
 
   // ==========================================
   // DROPDOWN DATA
@@ -181,12 +190,13 @@ export class RaiseDcr implements OnInit {
     this.loadingDepartments = true;
     this.errorMessage = '';
 
-    // Get the currently logged-in user
     const currentUser = this.signinService.getCurrentUser();
 
     if (!currentUser || currentUser.departmentId == null) {
 
       this.departmentName = '';
+      this.processOwner = '';
+
       this.loadingDepartments = false;
 
       this.errorMessage =
@@ -197,14 +207,12 @@ export class RaiseDcr implements OnInit {
       return;
     }
 
-    // Fetch departments from Master List service
     this.masterListService.getDepartments().subscribe({
 
       next: (response: Department[]) => {
 
         this.departments = response ?? [];
 
-        // Match logged-in user's department ID
         const loggedInDepartment = this.departments.find(
           department =>
             Number(department.departmentId) ===
@@ -216,9 +224,19 @@ export class RaiseDcr implements OnInit {
           this.departmentName =
             loggedInDepartment.departmentName;
 
+          this.processOwner =
+            loggedInDepartment.departmentHeadName ?? '';
+
+          if (!this.processOwner.trim()) {
+
+            this.errorMessage =
+              'Department Head Name is not configured for your department. Please contact the QMS administrator.';
+          }
+
         } else {
 
           this.departmentName = '';
+          this.processOwner = '';
 
           this.errorMessage =
             'Your department was not found. Please contact the QMS administrator.';
@@ -226,7 +244,6 @@ export class RaiseDcr implements OnInit {
 
         this.loadingDepartments = false;
 
-        // Refresh Angular view
         this.cdr.detectChanges();
       },
 
@@ -235,6 +252,7 @@ export class RaiseDcr implements OnInit {
         console.error('Error loading departments:', error);
 
         this.departmentName = '';
+        this.processOwner = '';
 
         this.loadingDepartments = false;
 
@@ -258,12 +276,13 @@ export class RaiseDcr implements OnInit {
 
   get isCurrentRevisionEditable(): boolean {
 
-    return this.requestType === 'Addition';
+    return false;
   }
 
   get isNewRevisionApplicable(): boolean {
 
-    return this.requestType === 'Revision';
+    return this.requestType === 'Addition' ||
+           this.requestType === 'Revision';
   }
 
   // ==========================================
@@ -271,9 +290,6 @@ export class RaiseDcr implements OnInit {
   // ==========================================
 
   onDepartmentChange(): void {
-
-    // Department is automatically assigned
-    // from the logged-in user's account.
 
     this.onMasterFiltersChange();
   }
@@ -295,35 +311,57 @@ export class RaiseDcr implements OnInit {
     this.currentRevision = '';
     this.newRevision = '';
 
+    // Addition always starts with revision 000.
+    if (this.requestType === 'Addition') {
+
+      this.newRevision = '000';
+
+      return;
+    }
+
     if (!this.isExistingDocumentRequest) {
       return;
     }
 
-    // Find logged-in user's department
     const selectedDepartment = this.departments.find(
       department =>
         department.departmentName === this.departmentName
     );
 
-    // Find selected document type
     const selectedType = this.documentTypes.find(
       type =>
         type.typeName === this.documentTypeName
     );
 
-    // Wait until all required filters are selected
     if (
       !selectedDepartment ||
       !selectedType ||
       !this.standard
     ) {
+
+      console.log('DCR filters are incomplete:', {
+        departmentFound: !!selectedDepartment,
+        departmentName: this.departmentName,
+        documentTypeFound: !!selectedType,
+        documentTypeName: this.documentTypeName,
+        standard: this.standard
+      });
+
       return;
     }
+
+    console.log('DCR FILTER VALUES:', {
+      departmentName: this.departmentName,
+      departmentId: selectedDepartment.departmentId,
+      documentTypeName: this.documentTypeName,
+      documentTypeId: selectedType.documentTypeId,
+      standard: this.standard,
+      status: 'Active'
+    });
 
     this.loadingDocuments = true;
     this.errorMessage = '';
 
-    // Fetch matching active documents
     this.masterListService.getDocuments(
       selectedType.documentTypeId,
       selectedDepartment.departmentId,
@@ -336,7 +374,14 @@ export class RaiseDcr implements OnInit {
 
       next: (response) => {
 
+        console.log('DCR API RESPONSE:', response);
+
         const documents = response.items ?? [];
+
+        console.log(
+          'DCR MATCHING DOCUMENT COUNT:',
+          documents.length
+        );
 
         this.existingDocuments = documents.map(
           (document: MasterListDocument) => {
@@ -353,10 +398,15 @@ export class RaiseDcr implements OnInit {
               documentTitle: document.title,
               documentNo: document.documentNo,
               revision: latestRevision
-                ? String(latestRevision.revisionNumber)
+                ? String(latestRevision.revisionNumber).padStart(3, '0')
                 : ''
             };
           }
+        );
+
+        console.log(
+          'DCR EXISTING DOCUMENTS:',
+          this.existingDocuments
         );
 
         this.loadingDocuments = false;
@@ -403,7 +453,7 @@ export class RaiseDcr implements OnInit {
       this.documentTitle = '';
       this.documentNo = '';
       this.currentRevision = '';
-      this.newRevision = '';
+      this.newRevision = '000';
     }
 
     this.onMasterFiltersChange();
@@ -470,7 +520,7 @@ export class RaiseDcr implements OnInit {
 
     const nextNumber = String(
       Number(number) + 1
-    ).padStart(number.length, '0');
+    ).padStart(Math.max(3, number.length), '0');
 
     return prefix + nextNumber;
   }
@@ -484,6 +534,8 @@ export class RaiseDcr implements OnInit {
     const input = event.target as HTMLInputElement;
 
     const file = input.files?.[0] ?? null;
+
+    this.errorMessage = '';
 
     if (!file) {
       this.attachment = null;
@@ -513,8 +565,23 @@ export class RaiseDcr implements OnInit {
       return;
     }
 
-    this.errorMessage = '';
+    // Maximum file size: 20 MB
+    const maxFileSize = 20 * 1024 * 1024;
+
+    if (file.size > maxFileSize) {
+
+      this.errorMessage =
+        'File size cannot exceed 20 MB.';
+
+      this.attachment = null;
+      input.value = '';
+
+      return;
+    }
+
     this.attachment = file;
+
+    this.cdr.detectChanges();
   }
 
   // ==========================================
@@ -530,7 +597,9 @@ export class RaiseDcr implements OnInit {
     this.successMessage = '';
     this.errorMessage = '';
 
+    // ==========================================
     // VALIDATIONS
+    // ==========================================
 
     if (!this.requestDate) {
       this.errorMessage = 'Please select the request date.';
@@ -581,13 +650,8 @@ export class RaiseDcr implements OnInit {
       return;
     }
 
-    if (
-      this.requestType === 'Addition' &&
-      !this.currentRevision.trim()
-    ) {
-      this.errorMessage = 'Please enter the current revision number.';
-      return;
-    }
+    // Current Revision is not required for Addition.
+    // Addition always starts with New Revision Number 000.
 
     if (
       this.requestType === 'Revision' &&
@@ -598,7 +662,9 @@ export class RaiseDcr implements OnInit {
       return;
     }
 
+    // ==========================================
     // PREPARE BACKEND REQUEST
+    // ==========================================
 
     const request: DCRCreateRequest = {
 
@@ -627,10 +693,15 @@ export class RaiseDcr implements OnInit {
         this.descriptionAfterchange.trim() || null,
 
       reasonforchange:
-        this.reasonforchange.trim() || null
+        this.reasonforchange.trim() || null,
+
+      // IMPORTANT: Send the selected attachment to the service.
+      attachment: this.attachment
     };
 
+    // ==========================================
     // API SUBMISSION
+    // ==========================================
 
     this.submitting = true;
 
@@ -693,11 +764,8 @@ export class RaiseDcr implements OnInit {
 
     this.dcrReferenceNumber = '';
 
-    // IMPORTANT:
-    // Keep departmentName unchanged.
-    // It belongs to the logged-in user.
-
-    this.processOwner = '';
+    // Keep departmentName and processOwner unchanged.
+    // Both belong to the logged-in user's department.
 
     this.standard = '';
     this.requestType = '';
@@ -722,7 +790,13 @@ export class RaiseDcr implements OnInit {
     this.descriptionAfterchange = '';
     this.reasonforchange = '';
 
+    // Clear selected attachment.
     this.attachment = null;
+
+    // Clear the actual HTML file input.
+    if (this.attachmentInput) {
+      this.attachmentInput.nativeElement.value = '';
+    }
 
     this.existingDocuments = [];
 
