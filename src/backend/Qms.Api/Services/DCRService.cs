@@ -15,7 +15,7 @@ public class DCRService : IDCRService
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IWebHostEnvironment _environment;
 
-    private const long MaxAttachmentSize = 20 * 1024 * 1024;
+    private const long MaxAttachmentSize = 50 * 1024 * 1024;
 
     public DCRService(
         QmsDbContext context,
@@ -81,14 +81,6 @@ public class DCRService : IDCRService
                 throw new InvalidOperationException(
                     "Department not found or inactive.");
             }
-
-            if (string.IsNullOrWhiteSpace(department.DepartmentCode))
-            {
-                throw new InvalidOperationException(
-                    "Department code is not configured.");
-            }
-
-            string departmentCode = department.DepartmentCode.Trim();
 
             // 5. Validate request type.
             string requestType = request.RequestType.Trim();
@@ -172,12 +164,6 @@ public class DCRService : IDCRService
                 }
 
                 documentType = matchingTypes[0];
-
-                if (string.IsNullOrWhiteSpace(documentType.DocumentTypeCode))
-                {
-                    throw new InvalidOperationException(
-                        "Document type code is not configured for this document type.");
-                }
             }
 
             // 10. Retrieve existing document for Revision or Obsolete.
@@ -235,84 +221,28 @@ public class DCRService : IDCRService
                 }
             }
 
-            // 11. Generate or retrieve DocumentNo.
+            // 11. Get or validate DocumentNo.
             string documentNo;
 
             if (requestType == "Addition")
             {
-                string typeCode = documentType!.DocumentTypeCode!.Trim();
-
-                string documentPrefix =
-                    $"{departmentCode}-{typeCode}-";
-
-                var existingDocumentNumbers = await _context.Documents
-                    .Where(d => d.DocumentNo.StartsWith(documentPrefix))
-                    .Select(d => d.DocumentNo)
-                    .ToListAsync();
-
-                if (existingDocumentNumbers.Count == 0)
+                if (string.IsNullOrWhiteSpace(request.DocumentNo))
                 {
-                    // First document for this department + document type.
-                    // Employee must provide the initial document number.
-                    if (string.IsNullOrWhiteSpace(request.DocumentNo))
-                    {
-                        throw new InvalidOperationException(
-                            $"Enter the first document number using the format {documentPrefix}001.");
-                    }
-
-                    documentNo = request.DocumentNo.Trim();
-
-                    if (!documentNo.StartsWith(
-                        documentPrefix,
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new InvalidOperationException(
-                            $"Document number must start with {documentPrefix}");
-                    }
-
-                    string initialSequence =
-                        documentNo.Substring(documentPrefix.Length);
-
-                    if (!int.TryParse(initialSequence, out int initialNumber) ||
-                        initialNumber < 1 ||
-                        initialSequence.Length != 3)
-                    {
-                        throw new InvalidOperationException(
-                            "Document number must end with a three-digit sequence, such as 001.");
-                    }
-
-                    bool duplicateNumber = await _context.Documents
-                        .AnyAsync(d => d.DocumentNo == documentNo);
-
-                    if (duplicateNumber)
-                    {
-                        throw new InvalidOperationException(
-                            "This document number already exists.");
-                    }
+                    throw new InvalidOperationException(
+                        "Document number is required.");
                 }
-                else
+
+                // Employee can enter any document number.
+                // No department prefix, type prefix or auto-generation.
+                documentNo = request.DocumentNo.Trim();
+
+                bool duplicateNumber = await _context.Documents
+                    .AnyAsync(d => d.DocumentNo == documentNo);
+
+                if (duplicateNumber)
                 {
-                    // Subsequent documents are numbered automatically.
-                    var sequenceNumbers = existingDocumentNumbers
-                        .Select(number =>
-                        {
-                            string sequence =
-                                number.Substring(documentPrefix.Length);
-
-                            return int.TryParse(sequence, out int value)
-                                ? value
-                                : 0;
-                        });
-
-                    int nextNumber = sequenceNumbers.DefaultIfEmpty(0).Max() + 1;
-
-                    if (nextNumber > 999)
-                    {
-                        throw new InvalidOperationException(
-                            "Document number sequence has exceeded 999.");
-                    }
-
-                    documentNo = $"{documentPrefix}{nextNumber:D3}";
+                    throw new InvalidOperationException(
+                        "This document number already exists. Please enter a different document number.");
                 }
 
                 if (string.IsNullOrWhiteSpace(request.DocumentTitle))
@@ -405,45 +335,54 @@ public class DCRService : IDCRService
                 if (attachment.Length > MaxAttachmentSize)
                 {
                     throw new InvalidOperationException(
-                        "Attachment size cannot exceed 20 MB.");
+                        "Attachment size cannot exceed 50 MB.");
                 }
 
                 string extension =
-                    Path.GetExtension(attachment.FileName).ToLowerInvariant();
+                    Path.GetExtension(attachment.FileName)
+                        .ToLowerInvariant();
 
-                if (extension != ".pdf" &&
-                    extension != ".xls" &&
-                    extension != ".xlsx")
+                string[] allowedExtensions =
+                {
+                    ".doc",
+                    ".docx",
+                    ".xls",
+                    ".xlsx"
+                };
+
+                if (!allowedExtensions.Contains(extension))
                 {
                     throw new InvalidOperationException(
-                        "Only PDF, XLS and XLSX attachments are allowed.");
+                        "Only DOC, DOCX, XLS and XLSX attachments are allowed. PDF files are not accepted.");
                 }
 
-                // Read the uploaded file into memory.
-                // The size has already been limited to 20 MB.
                 await using var memoryStream = new MemoryStream();
 
                 await attachment.CopyToAsync(memoryStream);
 
                 byte[] fileBytes = memoryStream.ToArray();
 
-                // Validate actual file content.
                 ValidateAttachmentContent(fileBytes, extension);
 
                 string attachmentFolder =
-                    Path.Combine(_environment.ContentRootPath, "DCRAttachments");
+                    Path.Combine(
+                        _environment.ContentRootPath,
+                        "DCRAttachments");
 
                 Directory.CreateDirectory(attachmentFolder);
 
-                // Never use the original uploaded filename for physical storage.
                 string generatedFileName =
                     $"{Guid.NewGuid():N}{extension}";
 
                 savedAttachmentFullPath =
-                    Path.Combine(attachmentFolder, generatedFileName);
+                    Path.Combine(
+                        attachmentFolder,
+                        generatedFileName);
 
                 savedAttachmentRelativePath =
-                    Path.Combine("DCRAttachments", generatedFileName);
+                    Path.Combine(
+                        "DCRAttachments",
+                        generatedFileName);
 
                 await File.WriteAllBytesAsync(
                     savedAttachmentFullPath,
@@ -520,7 +459,6 @@ public class DCRService : IDCRService
             // 18. Create workflow stages.
             // First approval level starts InProgress.
             // All remaining levels wait as Pending.
-
             for (int i = 0; i < approvalLevels.Count; i++)
             {
                 var level = approvalLevels[i];
@@ -584,50 +522,48 @@ public class DCRService : IDCRService
             0x25, 0x50, 0x44, 0x46, 0x2D
         };
 
-        // Legacy Excel XLS signature: OLE Compound File.
-        byte[] xlsSignature =
+        // Legacy DOC and XLS files use the OLE Compound File signature.
+        byte[] oleSignature =
         {
             0xD0, 0xCF, 0x11, 0xE0,
             0xA1, 0xB1, 0x1A, 0xE1
         };
 
-        // XLSX files are ZIP packages.
+        // DOCX and XLSX files are ZIP packages.
         byte[] zipSignature =
         {
             0x50, 0x4B, 0x03, 0x04
         };
 
-        if (extension == ".pdf")
+        // Reject PDF content regardless of the file extension.
+        if (fileBytes.Take(pdfSignature.Length)
+            .SequenceEqual(pdfSignature))
         {
-            if (!fileBytes.Take(pdfSignature.Length)
-                .SequenceEqual(pdfSignature))
+            throw new InvalidOperationException(
+                "PDF files are not accepted. Please upload a Word or Excel file.");
+        }
+
+        // Validate legacy DOC and XLS files.
+        if (extension == ".doc" || extension == ".xls")
+        {
+            if (!fileBytes.Take(oleSignature.Length)
+                .SequenceEqual(oleSignature))
             {
                 throw new InvalidOperationException(
-                    "The uploaded file is not a valid PDF file.");
+                    $"The uploaded {extension.ToUpperInvariant()} file is invalid.");
             }
 
             return;
         }
 
-        if (extension == ".xls")
-        {
-            if (!fileBytes.Take(xlsSignature.Length)
-                .SequenceEqual(xlsSignature))
-            {
-                throw new InvalidOperationException(
-                    "The uploaded file is not a valid XLS Excel file.");
-            }
-
-            return;
-        }
-
-        if (extension == ".xlsx")
+        // Validate DOCX and XLSX files.
+        if (extension == ".docx" || extension == ".xlsx")
         {
             if (!fileBytes.Take(zipSignature.Length)
                 .SequenceEqual(zipSignature))
             {
                 throw new InvalidOperationException(
-                    "The uploaded file is not a valid XLSX Excel file.");
+                    $"The uploaded {extension.ToUpperInvariant()} file is invalid.");
             }
 
             try
@@ -641,19 +577,40 @@ public class DCRService : IDCRService
                 bool hasContentTypes =
                     archive.GetEntry("[Content_Types].xml") != null;
 
-                bool hasWorkbook =
-                    archive.GetEntry("xl/workbook.xml") != null;
-
-                if (!hasContentTypes || !hasWorkbook)
+                if (!hasContentTypes)
                 {
                     throw new InvalidOperationException(
-                        "The uploaded file is not a valid XLSX workbook.");
+                        "The uploaded Office document is invalid.");
+                }
+
+                if (extension == ".docx")
+                {
+                    bool hasWordDocument =
+                        archive.GetEntry("word/document.xml") != null;
+
+                    if (!hasWordDocument)
+                    {
+                        throw new InvalidOperationException(
+                            "The uploaded DOCX file is not a valid Word document.");
+                    }
+                }
+
+                if (extension == ".xlsx")
+                {
+                    bool hasWorkbook =
+                        archive.GetEntry("xl/workbook.xml") != null;
+
+                    if (!hasWorkbook)
+                    {
+                        throw new InvalidOperationException(
+                            "The uploaded XLSX file is not a valid Excel workbook.");
+                    }
                 }
             }
             catch (InvalidDataException)
             {
                 throw new InvalidOperationException(
-                    "The uploaded XLSX file is corrupted or invalid.");
+                    "The uploaded Office file is corrupted or invalid.");
             }
         }
     }

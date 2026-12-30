@@ -32,6 +32,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IDCRService, DCRService>();
 // My DCR Requests service
 builder.Services.AddScoped<IMyDCRRequestService, MyDCRRequestService>();
+builder.Services.AddScoped<DCRPdfService>();
 
 builder.Services.AddScoped<
     IWorkflowApprovalService,

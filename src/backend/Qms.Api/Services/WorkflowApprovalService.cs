@@ -325,6 +325,97 @@ public class WorkflowApprovalService : IWorkflowApprovalService
             throw;
         }
     }
+public async Task<List<BulkDCRApprovalResultDto>> BulkApproveAsync(
+    BulkDCRApprovalDto request)
+{
+    if (request.Requests == null || request.Requests.Count == 0)
+    {
+        throw new InvalidOperationException(
+            "Please select at least one DCR for bulk approval.");
+    }
+
+    if (request.Requests.Any(r => r.DcrRequestId <= 0))
+    {
+        throw new InvalidOperationException(
+            "One or more selected DCR IDs are invalid.");
+    }
+
+    if (request.Requests
+        .GroupBy(r => r.DcrRequestId)
+        .Any(g => g.Count() > 1))
+    {
+        throw new InvalidOperationException(
+            "Duplicate DCR requests were submitted.");
+    }
+
+    var results = new List<BulkDCRApprovalResultDto>();
+
+    foreach (var item in request.Requests)
+    {
+        try
+        {
+            var approvalRequest = new DCRApprovalDto
+            {
+                Action = "Approved",
+                Comments = null,
+                EffectiveDateofImplementation =
+                    item.EffectiveDateofImplementation
+            };
+
+            // Reuse the existing approval workflow.
+            // Each DCR gets its own transaction and validation.
+            await ApproveOrRejectAsync(
+                item.DcrRequestId,
+                approvalRequest);
+
+            results.Add(new BulkDCRApprovalResultDto
+            {
+                DcrRequestId = item.DcrRequestId,
+                Success = true,
+                Message = "DCR approved successfully."
+            });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            results.Add(new BulkDCRApprovalResultDto
+            {
+                DcrRequestId = item.DcrRequestId,
+                Success = false,
+                Message = ex.Message
+            });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            results.Add(new BulkDCRApprovalResultDto
+            {
+                DcrRequestId = item.DcrRequestId,
+                Success = false,
+                Message = ex.Message
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            results.Add(new BulkDCRApprovalResultDto
+            {
+                DcrRequestId = item.DcrRequestId,
+                Success = false,
+                Message = ex.Message
+            });
+        }
+        catch (Exception)
+        {
+            results.Add(new BulkDCRApprovalResultDto
+            {
+                DcrRequestId = item.DcrRequestId,
+                Success = false,
+                Message = "An unexpected error occurred while approving this DCR."
+            });
+        }
+    }
+
+    return results;
+}
+
 
     private async Task FinalizeDCRAsync(
         DCRRequest dcr,
