@@ -1,0 +1,103 @@
+<section class="profile-page">
+  <div class="profile-heading">
+    <div>
+      <p class="eyebrow">ACCOUNT SETTINGS</p>
+      <h1>My Profile</h1>
+      <p class="subtitle">View your account information and manage your profile preferences.</p>
+    </div>
+    <button type="button" class="back-button" (click)="goBack()">Back to QMS</button>
+  </div>
+
+  @if (isLoading) {
+    <div class="state-card">Loading your profile…</div>
+  } @else if (profile) {
+  @if (errorMessage) {
+    <div class="alert error" role="alert">
+      {{ errorMessage }}
+    </div>
+  }
+
+  @if (successMessage) {
+    <div class="alert success" role="status">
+      <span>✓</span> {{ successMessage }}
+    </div>
+  }
+    <div class="profile-grid">
+      <section class="panel identity-panel">
+        <div class="panel-heading">
+          <div><h2>Profile information</h2><p>Your account details are managed by QMS administration.</p></div>
+        </div>
+        <div class="photo-area">
+          <div class="avatar-large">
+            @if (photoUrl) { <img [src]="photoUrl" alt="Profile photo" /> }
+            @else { <span>{{ initials }}</span> }
+          </div>
+          <div class="photo-actions">
+            <strong>Profile photo</strong>
+            <span>JPEG, PNG or WEBP · Maximum 5 MB</span>
+            <div class="button-row">
+              <label class="secondary-button" for="profilePhoto">Choose photo</label>
+              <input id="profilePhoto" type="file" accept="image/jpeg,image/png,image/webp" (change)="onFileSelected($event)" />
+              @if (selectedFile) {
+                <button
+                  type="button"
+                  class="primary-button"
+                  [disabled]="isUploading"
+                  (click)="uploadPhoto()">
+
+                  {{ isUploading ? 'Uploading...' : 'Upload photo' }}
+
+                </button>
+              }
+
+              @if (profile.hasProfilePhoto && !selectedFile) {
+                <button
+                  type="button"
+                  class="text-button danger-text"
+                  (click)="removePhoto()">
+                  Remove
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field"><label>Full name</label><div class="readonly-value">{{ profile.fullName }}</div></div>
+          <div class="field"><label>Employee ID</label><div class="readonly-value">{{ profile.employeeId }}</div></div>
+          <div class="field"><label>Email address</label><div class="readonly-value">{{ profile.email }}</div></div>
+          <div class="field"><label>Role</label><div class="readonly-value">{{ profile.role }}</div></div>
+          <div class="field"><label>Department</label><div class="readonly-value">{{ profile.departmentName || 'Not assigned' }}</div></div>
+          <div class="field"><label>Department Head</label><div class="readonly-value">{{ profile.departmentHeadName || 'Not assigned' }}</div></div>
+        </div>
+        <p class="readonly-note">To correct your name, employee ID, email, department or role, contact your QMS administrator.</p>
+      </section>
+
+      <section class="panel preferences-panel">
+        <div class="panel-heading"><div><h2>Application preferences</h2><p>Choose how QMS behaves when you use the application.</p></div></div>
+        <div class="preference-row">
+          <div><strong>In-app notifications</strong><p>Show notifications and updates inside QMS.</p></div>
+          <label class="switch"><input type="checkbox" [(ngModel)]="inAppNotifications" /><span></span><span class="sr-only">Enable in-app notifications</span></label>
+        </div>
+        <div class="preference-row theme-row">
+          <div><strong>Application theme</strong><p>Select your preferred appearance.</p></div>
+          <select [(ngModel)]="selectedTheme" aria-label="Application theme">
+            <option value="System">System</option>
+            <option value="Light">Light</option>
+            <option value="Dark">Dark</option>
+          </select>
+        </div>
+        <div class="save-row"><button type="button" class="primary-button" [disabled]="isSaving" (click)="savePreferences()">{{ isSaving ? 'Saving…' : 'Save preferences' }}</button></div>
+      </section>
+    </div>
+  } @else {
+    <div class="state-card">
+      <div class="alert error" role="alert">
+        {{ errorMessage || 'Your profile could not be displayed. Please try again.' }}
+      </div>
+      <button type="button" class="primary-button" (click)="loadProfile()">
+        Retry
+      </button>
+    </div>
+  }
+</section>

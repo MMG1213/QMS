@@ -74,9 +74,9 @@ public class AdminUsersController : ControllerBase
     public async Task<IActionResult> CreateUser(
         [FromBody] AdminCreateUserRequest request)
     {
-        var employeeId = request.EmployeeId.Trim();
-        var fullName = request.FullName.Trim();
-        var email = request.Email.Trim();
+        var employeeId = request.EmployeeId?.Trim() ?? string.Empty;
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        var email = request.Email?.Trim() ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(employeeId) ||
             string.IsNullOrWhiteSpace(fullName) ||
@@ -100,37 +100,55 @@ public class AdminUsersController : ControllerBase
             return BadRequest(new { message = "Invalid role." });
         }
 
-        // Only the global QMS Admin may have no department.
-        if (request.Role == QmsRole.QmsAdmin)
+        if (!request.DepartmentId.HasValue)
         {
-            if (request.DepartmentId.HasValue)
+            return BadRequest(new
             {
-                return BadRequest(new
-                {
-                    message = "A QMS Admin must not be assigned a department."
-                });
-            }
+                message = "A department is required for this role."
+            });
         }
-        else
+
+        var department = await _context.QMSDepartments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d =>
+                d.DepartmentId == request.DepartmentId.Value &&
+                d.IsActive);
+
+        if (department == null)
         {
-            if (!request.DepartmentId.HasValue)
+            return BadRequest(new
             {
-                return BadRequest(new
+                message = "The selected department is invalid or inactive."
+            });
+        }
+
+        // Enforce one active Department Head per department.
+        if (request.Role == QmsRole.DepartmentHead)
+        {
+            var existingHead = await _context.AppUsers
+                .AsNoTracking()
+                .Where(u =>
+                    u.Role == QmsRole.DepartmentHead &&
+                    u.IsActive &&
+                    u.DepartmentId == request.DepartmentId.Value)
+                .Select(u => new
                 {
-                    message = "A department is required for this role."
-                });
-            }
+                    u.EmployeeId,
+                    u.FullName,
+                    u.Email
+                })
+                .FirstOrDefaultAsync();
 
-            var departmentExists = await _context.QMSDepartments
-                .AnyAsync(d =>
-                    d.DepartmentId == request.DepartmentId.Value &&
-                    d.IsActive);
-
-            if (!departmentExists)
+            if (existingHead != null)
             {
-                return BadRequest(new
+                return Conflict(new
                 {
-                    message = "The selected department is invalid or inactive."
+                    code = "ACTIVE_DEPARTMENT_HEAD_EXISTS",
+                    message =
+                        $"An active Department Head already exists for {department.DepartmentName}. " +
+                        "Deactivate the existing Department Head account before creating another one.",
+                    existingDepartmentHead = existingHead,
+                    departmentName = department.DepartmentName
                 });
             }
         }
@@ -180,10 +198,44 @@ public class AdminUsersController : ControllerBase
         }
         catch (DbUpdateException)
         {
-            // Handles a duplicate insert that races with another request.
+            _context.Entry(user).State = EntityState.Detached;
+
+            // Recheck whether another request created a Department Head
+            // between our initial check and SaveChangesAsync.
+            if (request.Role == QmsRole.DepartmentHead)
+            {
+                var existingHead = await _context.AppUsers
+                    .AsNoTracking()
+                    .Where(u =>
+                        u.Role == QmsRole.DepartmentHead &&
+                        u.IsActive &&
+                        u.DepartmentId == request.DepartmentId.Value)
+                    .Select(u => new
+                    {
+                        u.EmployeeId,
+                        u.FullName,
+                        u.Email
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (existingHead != null)
+                {
+                    return Conflict(new
+                    {
+                        code = "ACTIVE_DEPARTMENT_HEAD_EXISTS",
+                        message =
+                            "An active Department Head already exists for this department. " +
+                            "Deactivate the existing account before creating another one.",
+                        existingDepartmentHead = existingHead,
+                        departmentName = department.DepartmentName
+                    });
+                }
+            }
+
             return Conflict(new
             {
-                message = "Employee ID or email is already registered."
+                message =
+                    "Employee ID or email is already registered, or the account could not be created because of a database constraint."
             });
         }
 
@@ -212,7 +264,10 @@ public class AdminUsersController : ControllerBase
 
         if (user == null)
         {
-            return NotFound(new { message = "Account not found." });
+            return NotFound(new
+            {
+                message = "Account not found."
+            });
         }
 
         var currentAdminId = User.FindFirst(
@@ -243,27 +298,107 @@ public class AdminUsersController : ControllerBase
             {
                 return BadRequest(new
                 {
-                    message = "The last active QMS Admin cannot be deactivated."
+                    message =
+                        "The last active QMS Admin cannot be deactivated."
                 });
             }
         }
 
-        // Revoke all previously issued JWTs when deactivating an account.
-        if (user.IsActive && !request.IsActive)
+        // Prevent activation when another active Department Head
+        // already exists in the same department.
+        if (!user.IsActive &&
+            request.IsActive &&
+            user.Role == QmsRole.DepartmentHead &&
+            user.DepartmentId.HasValue)
         {
-            user.TokenVersion++;
+            var existingHead = await _context.AppUsers
+                .AsNoTracking()
+                .Where(u =>
+                    u.Id != user.Id &&
+                    u.Role == QmsRole.DepartmentHead &&
+                    u.IsActive &&
+                    u.DepartmentId == user.DepartmentId)
+                .Select(u => new
+                {
+                    u.EmployeeId,
+                    u.FullName,
+                    u.Email
+                })
+                .FirstOrDefaultAsync();
+
+            if (existingHead != null)
+            {
+                var departmentName = await _context.QMSDepartments
+                    .Where(d => d.DepartmentId == user.DepartmentId.Value)
+                    .Select(d => d.DepartmentName)
+                    .FirstOrDefaultAsync();
+
+                return Conflict(new
+                {
+                    code = "ACTIVE_DEPARTMENT_HEAD_EXISTS",
+                    message =
+                        "Another active Department Head already exists. " +
+                        "Deactivate that account before activating this one.",
+                    existingDepartmentHead = existingHead,
+                    departmentName
+                });
+            }
         }
 
-        if (user.IsActive != request.IsActive)
+        var statusChanged = user.IsActive != request.IsActive;
+
+        if (statusChanged)
         {
-            // Revoke all previously issued JWTs for this account.
+            // Revoke all previously issued JWTs when account status changes.
             user.TokenVersion++;
         }
 
         user.IsActive = request.IsActive;
         user.UpdatedAtUtc = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            if (request.IsActive &&
+                user.Role == QmsRole.DepartmentHead &&
+                user.DepartmentId.HasValue)
+            {
+                var existingHead = await _context.AppUsers
+                    .AsNoTracking()
+                    .Where(u =>
+                        u.Id != user.Id &&
+                        u.Role == QmsRole.DepartmentHead &&
+                        u.IsActive &&
+                        u.DepartmentId == user.DepartmentId)
+                    .Select(u => new
+                    {
+                        u.EmployeeId,
+                        u.FullName,
+                        u.Email
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (existingHead != null)
+                {
+                    user.IsActive = false;
+                    _context.Entry(user).State = EntityState.Unchanged;
+
+                    return Conflict(new
+                    {
+                        code = "ACTIVE_DEPARTMENT_HEAD_EXISTS",
+                        message =
+                            "Another active Department Head already exists. " +
+                            "Deactivate that account before activating this one.",
+                        existingDepartmentHead = existingHead
+                    });
+                }
+            }
+
+            throw;
+        }
 
         return Ok(new
         {

@@ -8,7 +8,6 @@ namespace Qms.Api.Migrations
     public partial class ReplaceDepartmentHeadUserIdWithName : Migration
     {
         /// <inheritdoc />
-       
 protected override void Up(MigrationBuilder migrationBuilder)
 {
     migrationBuilder.Sql(@"

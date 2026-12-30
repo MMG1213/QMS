@@ -26,6 +26,7 @@ public class QmsDbContext : DbContext
         => Set<DocumentApprovalMatrix>();
 
     public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<MyProfile> MyProfiles => Set<MyProfile>();
     public DbSet<AccountRequest> AccountRequests => Set<AccountRequest>();
 
     public  DbSet<Document> Documents => Set<Document>();
@@ -196,6 +197,32 @@ public class QmsDbContext : DbContext
      entity.Property(x => x.RowVersion)
         .IsRowVersion();
  });
+
+        modelBuilder.Entity<MyProfile>(entity =>
+        {
+            entity.ToTable("MyProfiles");
+            entity.HasKey(profile => profile.Id);
+
+            entity.Property(profile => profile.ProfilePhotoPath)
+                .HasMaxLength(255);
+
+            entity.Property(profile => profile.ProfilePhotoContentType)
+                .HasMaxLength(100);
+
+            entity.Property(profile => profile.InAppNotifications)
+                .IsRequired()
+                .HasDefaultValue(true);
+
+            entity.Property(profile => profile.Theme)
+                .IsRequired()
+                .HasMaxLength(20)
+                .HasDefaultValue("System");
+
+            entity.HasOne(profile => profile.User)
+                .WithOne(user => user.MyProfile)
+                .HasForeignKey<MyProfile>(profile => profile.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<AppUser>(entity =>
         {
