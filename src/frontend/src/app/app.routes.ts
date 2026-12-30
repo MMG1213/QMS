@@ -81,7 +81,7 @@ export const routes: Routes = [
             data: { adminTab: 'documentTypes' }
           },
           {
-            path: 'manage-department-approval-mappings',
+            path: 'dcr-approval-mappings',
             component: AdminSignupRequestsComponent,
             data: { adminTab: 'approvalMappings' }
           }

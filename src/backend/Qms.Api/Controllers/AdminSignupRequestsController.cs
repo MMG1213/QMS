@@ -54,7 +54,7 @@ public class AdminSignupRequestsController : ControllerBase
         return Ok(requests);
     }
 
-    // POST: api/admin/signup-requests/{id}/review
+    // POST: api/admin/signup-requests/{id}/review    
     [HttpPost("{id:int}/review")]
     public async Task<IActionResult> Review(
         int id,
@@ -85,7 +85,10 @@ public class AdminSignupRequestsController : ControllerBase
         {
             return StatusCode(result.StatusCode, new
             {
-                message = result.Message
+                code = result.Code,
+                message = result.Message,
+                departmentName = result.DepartmentName,
+                existingDepartmentHead = result.ExistingDepartmentHead
             });
         }
 

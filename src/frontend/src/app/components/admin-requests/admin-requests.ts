@@ -13,7 +13,7 @@ import {
   Validators
 } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { TimeoutError, finalize, forkJoin, timeout } from 'rxjs';
 
 import {
   AdminCreateUserRequest,
@@ -93,6 +93,16 @@ export class AdminSignupRequestsComponent implements OnInit {
   createAccountError = '';
   createAccountSuccess = '';
 
+  // Active Department Head conflict popup
+  showDepartmentHeadConflict = false;
+  existingDepartmentHead: {
+    id?: number;
+    employeeId: string;
+    fullName: string;
+    email: string;
+    departmentId?: number;
+  } | null = null;
+
   private readonly passwordPattern =
     /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,128}$/;
 
@@ -124,6 +134,13 @@ export class AdminSignupRequestsComponent implements OnInit {
   updatingDepartmentId: number | null = null;
   departmentsError = '';
   departmentsSuccess = '';
+
+  // Department details editing (code, name and manual head name)
+  editingDepartmentId: number | null = null;
+  departmentCodeDraft = '';
+  departmentNameDraft = '';
+  departmentHeadNameDraft = '';
+  isSavingDepartment = false;
 
   // Manage document types state
   documentTypes: AdminDocumentType[] = [];
@@ -305,7 +322,11 @@ export class AdminSignupRequestsComponent implements OnInit {
     ],
     departmentCode: [
       '',
-      [Validators.required, Validators.maxLength(10)]
+      [Validators.required, Validators.maxLength(20)]
+    ],
+    departmentHeadName: [
+      '',
+      [Validators.maxLength(150)]
     ]
   });
 
@@ -356,10 +377,19 @@ export class AdminSignupRequestsComponent implements OnInit {
   // TAB NAVIGATION
   // --------------------------------------------------
 
-  // Switch tabs locally. This keeps the authenticated admin route intact and
-  // avoids child-route guard redirects to the login page.
   selectAdminTab(tab: AdminTab): void {
-    this.activateAdminTab(tab);
+    const routeMap: Record<AdminTab, string> = {
+      requests: 'manage-signup-requests',
+      access: 'manage-user-access',
+      departments: 'manage-departments',
+      documentTypes: 'manage-document-types',
+      approvalMappings: 'dcr-approval-mappings'
+    };
+
+    this.router.navigate([
+      '/qms/admin/manage-permissions',
+      routeMap[tab]
+    ]);
   }
 
   // Called when Angular Router data changes to display/load the selected tab.
@@ -478,9 +508,50 @@ export class AdminSignupRequestsComponent implements OnInit {
           this.createAccountForm.markAsUntouched();
         },
         error: (error: HttpErrorResponse) => {
-          this.createAccountError = this.getErrorMessage(error, 'Unable to create the account.');
+          const response = error.error;
+          const responseCode = response?.code ?? response?.Code;
+          const responseMessage = String(
+            response?.message ?? response?.Message ?? ''
+          );
+
+          const isDepartmentHeadConflict =
+            error.status === 409 &&
+            form.role === 'Department Head' &&
+            (responseCode === 'ACTIVE_DEPARTMENT_HEAD_EXISTS' ||
+              /active department head already exists|active department head.*department/i.test(responseMessage));
+
+          if (isDepartmentHeadConflict) {
+            const head = response?.existingDepartmentHead ??
+              response?.ExistingDepartmentHead ??
+              response?.existingHead ??
+              response?.ExistingHead ?? null;
+
+            this.existingDepartmentHead = head
+              ? {
+                  id: head.id ?? head.Id,
+                  employeeId: head.employeeId ?? head.EmployeeId ?? '',
+                  fullName: head.fullName ?? head.FullName ?? 'Existing Department Head',
+                  email: head.email ?? head.Email ?? '',
+                  departmentId: head.departmentId ?? head.DepartmentId
+                }
+              : null;
+
+            this.showDepartmentHeadConflict = true;
+            this.createAccountError = '';
+            return;
+          }
+
+          this.createAccountError = this.getErrorMessage(
+            error,
+            'Unable to create the account.'
+          );
         }
       });
+  }
+
+  closeDepartmentHeadConflict(): void {
+    this.showDepartmentHeadConflict = false;
+    this.existingDepartmentHead = null;
   }
 
   // --------------------------------------------------
@@ -588,14 +659,49 @@ export class AdminSignupRequestsComponent implements OnInit {
 
           this.loadRequests();
         },
-
+        
         error: (error: HttpErrorResponse) => {
+          const response = error.error;
+          const responseCode = response?.code ?? response?.Code;
+          const responseMessage = String(
+            response?.message ?? response?.Message ?? ''
+          );
+
+          const isDepartmentHeadConflict =
+            error.status === 409 &&
+            request.role === 'Department Head' &&
+            (responseCode === 'ACTIVE_DEPARTMENT_HEAD_EXISTS' ||
+              /active department head already exists|active department head.*department/i.test(responseMessage));
+
+          if (isDepartmentHeadConflict) {
+            const head = response?.existingDepartmentHead ??
+              response?.ExistingDepartmentHead ??
+              response?.existingHead ??
+              response?.ExistingHead ??
+              null;
+
+            this.existingDepartmentHead = head
+              ? {
+                  id: head.id ?? head.Id,
+                  employeeId: head.employeeId ?? head.EmployeeId ?? '',
+                  fullName: head.fullName ?? head.FullName ?? 'Existing Department Head',
+                  email: head.email ?? head.Email ?? '',
+                  departmentId: head.departmentId ?? head.DepartmentId
+                }
+              : null;
+
+            this.showDepartmentHeadConflict = true;
+            this.errorMessage = '';
+            this.successMessage = '';
+            return;
+          }
+
           this.errorMessage = this.getErrorMessage(
             error,
             `Unable to ${action} this request.`
           );
         }
-      });
+    });
   }
 
   // --------------------------------------------------
@@ -697,6 +803,7 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.departmentService
       .getAllDepartments()
       .pipe(
+        timeout({ first: 15000 }),
         finalize(() => {
           this.isLoadingAllDepartments = false;
           this.cdr.detectChanges();
@@ -704,17 +811,96 @@ export class AdminSignupRequestsComponent implements OnInit {
       )
       .subscribe({
         next: departments => {
-          this.departments = departments ?? [];
+          if (!Array.isArray(departments)) {
+            this.departments = [];
+            this.departmentsError =
+              'Unexpected response received from the server.';
+            return;
+          }
+
+          this.departments = departments;
         },
 
-        error: (error: HttpErrorResponse) => {
+        error: (error: unknown) => {
           this.departments = [];
-          this.departmentsError = this.getErrorMessage(
-            error,
-            'Unable to load departments.'
-          );
+
+          if (error instanceof TimeoutError) {
+            this.departmentsError =
+              'Department loading timed out. Please check the server and try again.';
+          } else {
+            this.departmentsError = this.getErrorMessage(
+              error as HttpErrorResponse,
+              'Unable to load departments.'
+            );
+          }
         }
       });
+  }
+
+  // --------------------------------------------------
+  // DEPARTMENT DETAILS EDITING
+  // --------------------------------------------------
+
+  editDepartment(department: AdminDepartment): void {
+    if (this.isSavingDepartment) return;
+
+    this.editingDepartmentId = department.departmentId;
+    this.departmentCodeDraft = department.departmentCode ?? '';
+    this.departmentNameDraft = department.departmentName ?? '';
+    this.departmentHeadNameDraft = department.departmentHeadName ?? '';
+    this.departmentsError = '';
+    this.departmentsSuccess = '';
+  }
+
+  cancelDepartmentEdit(): void {
+    if (this.isSavingDepartment) return;
+    this.editingDepartmentId = null;
+    this.departmentCodeDraft = '';
+    this.departmentNameDraft = '';
+    this.departmentHeadNameDraft = '';
+  }
+
+  saveDepartment(department: AdminDepartment): void {
+    if (this.isSavingDepartment || this.editingDepartmentId !== department.departmentId) return;
+
+    const departmentCode = this.departmentCodeDraft.trim();
+    const departmentName = this.departmentNameDraft.trim();
+    const departmentHeadName = this.departmentHeadNameDraft.trim();
+
+    if (!departmentCode || !departmentName) {
+      this.departmentsError = 'Department code and department name are required.';
+      return;
+    }
+    if (departmentCode.length > 20 || departmentName.length > 100 || departmentHeadName.length > 150) {
+      this.departmentsError = 'Check the maximum lengths: code 20, name 100, Department Head name 150 characters.';
+      return;
+    }
+
+    this.isSavingDepartment = true;
+    this.departmentsError = '';
+    this.departmentsSuccess = '';
+
+    this.departmentService.updateDepartment(department.departmentId, {
+      departmentCode,
+      departmentName,
+      departmentHeadName: departmentHeadName || null
+    }).pipe(
+      finalize(() => {
+        this.isSavingDepartment = false;
+        this.cdr.detectChanges();
+      })
+    ).subscribe({
+      next: response => {
+        Object.assign(department, response.department);
+        this.departmentsSuccess = response.message || 'Department updated successfully.';
+        this.cancelDepartmentEdit();
+        this.loadAllDepartments();
+        this.loadAdminDepartments();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.departmentsError = this.getErrorMessage(error, 'Unable to update department details.');
+      }
+    });
   }
 
   createDepartment(): void {
@@ -739,7 +925,8 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.departmentService
       .createDepartment({
         departmentName: form.departmentName.trim(),
-        departmentCode: form.departmentCode.trim()
+        departmentCode: form.departmentCode.trim(),
+        departmentHeadName: form.departmentHeadName.trim() || null
       })
       .pipe(
         finalize(() => {
@@ -755,7 +942,8 @@ export class AdminSignupRequestsComponent implements OnInit {
 
           this.createDepartmentForm.reset({
             departmentName: '',
-            departmentCode: ''
+            departmentCode: '',
+            departmentHeadName: ''
           });
 
           this.createDepartmentForm.markAsPristine();

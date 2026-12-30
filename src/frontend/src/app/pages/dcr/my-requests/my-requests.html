@@ -1,1 +1,347 @@
-<p>my-requests works!</p>
+
+<div class="my-requests-page">
+
+  <!-- PAGE HEADER -->
+  <div class="page-header">
+    <div class="page-heading">
+      <div class="eyebrow">FUJITEC QUALITY MANAGEMENT SYSTEM</div>
+      <h1>My DCR Requests</h1>
+      <p>Track your document change requests and monitor their approval progress.</p>
+    </div>
+
+    <button
+      type="button"
+      class="refresh-btn"
+      [disabled]="isLoading"
+      (click)="refreshRequests()"
+      title="Refresh requests">
+      <span class="refresh-icon">↻</span>
+    </button>
+  </div>
+
+  <!-- ERROR MESSAGE -->
+  <div class="error-message" *ngIf="errorMessage">
+    <span class="error-symbol">!</span>
+    <span>{{ errorMessage }}</span>
+    <button type="button" (click)="refreshRequests()">Retry</button>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <section class="summary-grid">
+
+    <div class="summary-card">
+      <div class="summary-icon total-icon">▤</div>
+      <div class="summary-content">
+        <span class="summary-label">Total DCRs</span>
+        <strong class="summary-value">{{ totalRequests }}</strong>
+        <span class="summary-description">All requests raised</span>
+      </div>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-icon pending-icon">◷</div>
+      <div class="summary-content">
+        <span class="summary-label">In Progress</span>
+        <strong class="summary-value">{{ inProgressCount }}</strong>
+        <span class="summary-description">Awaiting approval</span>
+      </div>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-icon approved-icon">✓</div>
+      <div class="summary-content">
+        <span class="summary-label">Approved</span>
+        <strong class="summary-value">{{ approvedCount }}</strong>
+        <span class="summary-description">Successfully approved</span>
+      </div>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-icon rejected-icon">×</div>
+      <div class="summary-content">
+        <span class="summary-label">Rejected</span>
+        <strong class="summary-value">{{ rejectedCount }}</strong>
+        <span class="summary-description">Returned for changes</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- REQUEST WORKSPACE -->
+  <section class="requests-section">
+
+    <div class="section-header">
+      <div>
+        <h2>My Requests</h2>
+        <p>View your submitted requests and their current approval status.</p>
+      </div>
+
+      <span class="request-count">
+        {{ filteredRequests.length }} Requests
+      </span>
+    </div>
+
+    <!-- FILTER TOOLBAR -->
+    <div class="filter-toolbar">
+
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input
+          type="text"
+          [(ngModel)]="searchText"
+          (ngModelChange)="applyFilters()"
+          placeholder="Search DCR reference or document..."
+          aria-label="Search DCR requests">
+      </div>
+
+      <div class="filter-control">
+        <label for="statusFilter">Status</label>
+        <select
+          id="statusFilter"
+          [(ngModel)]="selectedStatus"
+          (ngModelChange)="applyFilters()">
+          <option value="All">All Statuses</option>
+          <option value="Submitted">Submitted</option>
+          <option value="InProgress">In Progress</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </div>
+
+      <div class="filter-control date-filter">
+        <label for="fromDate">From Date</label>
+        <input
+          id="fromDate"
+          type="date"
+          [(ngModel)]="fromDate"
+          (ngModelChange)="applyFilters()">
+      </div>
+
+      <div class="filter-control date-filter">
+        <label for="toDate">To Date</label>
+        <input
+          id="toDate"
+          type="date"
+          [min]="fromDate || null"
+          [(ngModel)]="toDate"
+          (ngModelChange)="applyFilters()">
+      </div>
+
+      <button
+        type="button"
+        class="clear-btn"
+        (click)="clearFilters()">
+        Clear Filters
+      </button>
+
+    </div>
+
+    <!-- LOADING STATE -->
+    <div class="loading-state" *ngIf="isLoading">
+      <div class="spinner"></div>
+      <p>Loading your DCR requests...</p>
+    </div>
+
+    <!-- REQUEST TABLE -->
+    <div
+      class="table-wrapper"
+      *ngIf="!isLoading && paginatedRequests.length > 0">
+
+      <table class="requests-table">
+
+        <thead>
+          <tr>
+            <th>DCR Reference</th>
+            <th>Document Details</th>
+            <th>Request Type</th>
+            <th>Raised Date</th>
+            <th>Approval Progress</th>
+            <th>Current Level</th>
+            <th>Status</th>
+            <th class="action-heading">Action</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          <tr *ngFor="let request of paginatedRequests">
+
+            <!-- REFERENCE -->
+            <td>
+              <div class="reference-cell">
+                <span class="reference-number">
+                  {{ request.referenceNumber }}
+                </span>
+                <span class="reference-standard">
+                  {{ request.standard || '—' }}
+                </span>
+              </div>
+            </td>
+
+            <!-- DOCUMENT -->
+            <td>
+              <div class="document-cell">
+                <span class="document-title">
+                  {{ request.documentTitle || 'Untitled document' }}
+                </span>
+
+                <span class="document-meta">
+                  {{ request.documentTypeName }}
+                  <ng-container *ngIf="request.documentNo">
+                    · {{ request.documentNo }}
+                  </ng-container>
+                </span>
+              </div>
+            </td>
+
+            <!-- REQUEST TYPE -->
+            <td>
+              <span class="request-type">
+                {{ request.requestType }}
+              </span>
+            </td>
+
+            <!-- RAISED DATE -->
+            <td>
+              <span class="date-value">
+                {{ request.requestDate | date:'dd MMM yyyy' }}
+              </span>
+            </td>
+
+            <!-- APPROVAL PROGRESS -->
+            <td>
+              <div class="progress-cell">
+
+                <div class="progress-info">
+                  <span>
+                    {{ request.completedApprovalLevels }}/{{ request.totalApprovalLevels }}
+                  </span>
+                  <span>{{ getProgressPercentage(request) }}%</span>
+                </div>
+
+                <div class="progress-track">
+                  <div
+                    class="progress-fill"
+                    [class.progress-complete]="request.totalApprovalLevels > 0 &&
+                      request.completedApprovalLevels === request.totalApprovalLevels"
+                    [style.width.%]="getProgressPercentage(request)">
+                  </div>
+                </div>
+
+              </div>
+            </td>
+
+            <!-- CURRENT LEVEL -->
+            <td>
+              <div class="current-level">
+
+                <ng-container *ngIf="request.currentStageOrder; else noCurrentLevel">
+                  <span class="level-number">
+                    Level {{ request.currentStageOrder }}
+                  </span>
+                  <span class="level-name">
+                    {{ request.currentApprovalType || 'Awaiting approval' }}
+                  </span>
+                </ng-container>
+
+                <ng-template #noCurrentLevel>
+                  <span class="no-level">—</span>
+                </ng-template>
+
+              </div>
+            </td>
+
+            <!-- OVERALL STATUS -->
+            <td>
+              <span
+                class="status-badge"
+                [ngClass]="getStatusClass(request.overallStatus)">
+                <span class="status-dot"></span>
+                {{ getStatusLabel(request.overallStatus) }}
+              </span>
+            </td>
+
+            <!-- ACTION -->
+            <td>
+              <button
+                type="button"
+                class="view-btn"
+                (click)="viewDetails(request)">
+                View Details <span>→</span>
+              </button>
+            </td>
+
+          </tr>
+
+        </tbody>
+
+      </table>
+
+    </div>
+
+    <!-- EMPTY STATE -->
+    <div
+      class="empty-state"
+      *ngIf="!isLoading && filteredRequests.length === 0 && !errorMessage">
+
+      <div class="empty-icon">▤</div>
+
+      <h3>
+        {{ allRequests.length === 0
+          ? 'No DCR Requests Yet'
+          : 'No Matching Requests' }}
+      </h3>
+
+      <p>
+        {{ allRequests.length === 0
+          ? 'Your submitted document change requests will appear here.'
+          : 'Try changing your search or filter criteria.' }}
+      </p>
+
+      <button
+        *ngIf="allRequests.length > 0"
+        type="button"
+        class="clear-empty-btn"
+        (click)="clearFilters()">
+        Clear Filters
+      </button>
+
+    </div>
+
+    <!-- PAGINATION -->
+    <div
+      class="pagination"
+      *ngIf="!isLoading && filteredRequests.length > 0">
+
+      <span class="pagination-info">
+        Showing {{ firstRecordNumber }}–{{ lastRecordNumber }}
+        of {{ filteredRequests.length }} requests
+      </span>
+
+      <div class="pagination-actions">
+
+        <button
+          type="button"
+          [disabled]="currentPage === 1"
+          (click)="previousPage()">
+          Previous
+        </button>
+
+        <span class="page-number">
+          {{ currentPage }} / {{ totalPages }}
+        </span>
+
+        <button
+          type="button"
+          [disabled]="currentPage === totalPages"
+          (click)="nextPage()">
+          Next
+        </button>
+
+      </div>
+
+    </div>
+
+  </section>
+
+</div>

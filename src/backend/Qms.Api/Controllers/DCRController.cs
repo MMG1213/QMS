@@ -12,16 +12,47 @@ namespace Qms.Api.Controllers;
 public class DCRController : ControllerBase
 {
     private readonly IDCRService _dcrService;
+    private readonly IMyDCRRequestService _myDCRService;
 
-    public DCRController(IDCRService dcrService)
+    public DCRController(
+        IDCRService dcrService,
+        IMyDCRRequestService myDCRService)
     {
         _dcrService = dcrService;
+        _myDCRService = myDCRService;
+    }
+
+    // GET: api/DCR/MyRequests
+    [HttpGet("MyRequests")]
+    public async Task<IActionResult> GetMyDCRs()
+    {
+        try
+        {
+            var myDCRs = await _myDCRService.GetMyDCRsAsync();
+
+            return Ok(new
+            {
+                success = true,
+                count = myDCRs.Count,
+                data = myDCRs
+            });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(403, new
+            {
+                success = false,
+                message = ex.Message
+            });
+        }
     }
 
     // POST: api/DCR
+    // FormData is required because DCRCreateDto contains IFormFile.
     [HttpPost]
+    [Consumes("multipart/form-data")]
     public async Task<IActionResult> CreateDCR(
-        [FromBody] DCRCreateDto request)
+        [FromForm] DCRCreateDto request)
     {
         try
         {
@@ -32,7 +63,7 @@ public class DCRController : ControllerBase
             {
                 success = true,
                 message = "DCR submitted successfully.",
-                referenceNumber = referenceNumber
+                referenceNumber
             });
         }
         catch (UnauthorizedAccessException ex)

@@ -14,6 +14,9 @@ public interface IDepartmentService
     Task<DepartmentOperationResult> CreateDepartmentAsync(
         CreateDepartmentRequest request);
 
+    Task<DepartmentOperationResult> UpdateDepartmentAsync(
+        int id, UpdateDepartmentRequest request);
+
     Task<DepartmentOperationResult> SetDepartmentStatusAsync(
         int id,
         bool isActive);
