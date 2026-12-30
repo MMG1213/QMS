@@ -274,7 +274,7 @@
 
                   {{ document.documentNo }} -
                   {{ document.documentTitle }}
-                  (Rev: {{ document.revision }})
+                  (Rev: {{ document.revision | number:'3.0-0' }})
 
                 </option>
 
@@ -339,19 +339,7 @@
 
             </td>
 
-            <th>
-
-              Current Revision
-
-              <span
-                class="required"
-                *ngIf="requestType === 'Addition'">
-
-                *
-
-              </span>
-
-            </th>
+            <th>Current Revision</th>
 
             <td>
 
@@ -359,11 +347,10 @@
                 type="text"
                 name="currentRevision"
                 [(ngModel)]="currentRevision"
-                [readonly]="!isCurrentRevisionEditable"
-                [class.readonly-field]="!isCurrentRevisionEditable"
-                [required]="requestType === 'Addition'"
+                readonly
+                class="readonly-field"
                 [placeholder]="requestType === 'Addition'
-                  ? 'Enter current revision'
+                  ? 'Not applicable'
                   : 'Automatically populated from Master List'">
 
             </td>
@@ -400,7 +387,9 @@
                 [class.readonly-field]="!isNewRevisionApplicable"
                 [placeholder]="requestType === 'Revision'
                   ? 'Calculated automatically'
-                  : 'Not applicable'">
+                  : requestType === 'Obsolete'
+                    ? 'Not applicable'
+                    : ''">
 
             </td>
 
@@ -515,7 +504,7 @@
 
           <tr>
 
-            <th>PDF / Excel File Attachment</th>
+            <th>Word / Excel File Attachment</th>
 
             <td colspan="3">
 
@@ -525,7 +514,7 @@
                   #attachmentInput
                   type="file"
                   name="attachment"
-                  accept=".pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  accept=".doc,.docx,.xls,.xlsx"
                   (change)="onFileSelected($event)">
 
                 <small
@@ -540,8 +529,9 @@
 
                 <small class="attachment-help">
 
-                  Allowed formats: PDF, XLS and XLSX.
-                  Maximum file size: 20 MB.
+                  Allowed formats: DOC, DOCX, XLS and XLSX.
+                  Maximum file size: 50 MB.
+                  PDF files are not accepted.
 
                 </small>
 
@@ -614,15 +604,29 @@
 
           </tr>
 
+          <!-- DOCUMENT FOOTER ROW -->
+
+          <tr>
+
+            <td colspan="4" class="footer-cell">
+
+              <div class="footer-content">
+                <span>Issue No.: 02</span>
+                <span>Page 1 of 1</span>
+                <span>QAD-F</span>
+              </div>
+
+            </td>
+
+          </tr>
+
         </tbody>
 
       </table>
 
-      <!-- FORM FOOTER -->
+      <!-- FORM ACTIONS -->
 
       <div class="form-footer">
-
-        <span>Fujitec Quality Management System</span>
 
         <div class="form-actions">
 

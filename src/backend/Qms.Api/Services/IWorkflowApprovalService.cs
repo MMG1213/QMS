@@ -8,4 +8,7 @@ public interface IWorkflowApprovalService
     Task ApproveOrRejectAsync(
         int dcrRequestId,
         DCRApprovalDto request);
+
+    Task<List<BulkDCRApprovalResultDto>> BulkApproveAsync(
+        BulkDCRApprovalDto request);
 }

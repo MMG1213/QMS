@@ -13,8 +13,11 @@ import { finalize } from 'rxjs';
 
 import {
   DcrService,
-  DCRPending
+  DCRPending,
+  BulkDCRApprovalItem
 } from '../../../services/dcr.service';
+
+type DCRStatusFilter = 'All' | 'Pending' | 'Approved' | 'Rejected';
 
 @Component({
   selector: 'app-pending-approvals',
@@ -27,13 +30,27 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
   pendingDCRs: DCRPending[] = [];
 
+  // GRID FILTER
+  selectedStatusFilter: DCRStatusFilter = 'All';
+
+  // SELECTED DCR FOR DETAILS MODAL
+  selectedDcr: DCRPending | null = null;
+  showDcrModal = false;
+
+  // BULK APPROVAL
+  selectedDcrIds: number[] = [];
+  isBulkSubmitting = false;
+  showBulkApprovalModal = false;
+
+  // Separate effective date for every selected DCR.
+  bulkEffectiveDates: { [dcrId: number]: string } = {};
+
   isLoading = false;
   isSubmitting = false;
 
   errorMessage = '';
   successMessage = '';
 
-  // EFFECTIVE DATE VALIDATION POPUP
   showEffectiveDatePopup = false;
 
   rejectingDcrId: number | null = null;
@@ -44,6 +61,9 @@ export class PendingApprovals implements OnInit, OnDestroy {
   submittingDcrId: number | null = null;
   submittingAction: 'Approved' | 'Rejected' | null = null;
 
+  // PDF DOWNLOAD TRACKING
+  pdfDownloadingIds: number[] = [];
+
   private successTimer: ReturnType<typeof setTimeout> | null = null;
   private requestInProgress = false;
 
@@ -53,20 +73,84 @@ export class PendingApprovals implements OnInit, OnDestroy {
     private ngZone: NgZone
   ) {}
 
-  // INITIAL LOAD
   ngOnInit(): void {
     this.loadPendingDCRs();
   }
 
-  // CLEAN UP TIMERS
   ngOnDestroy(): void {
+
     if (this.successTimer) {
       clearTimeout(this.successTimer);
       this.successTimer = null;
     }
+
+    document.body.style.overflow = '';
   }
 
-  // LOAD PENDING DCRs
+  // FILTERED GRID DATA
+  get filteredDCRs(): DCRPending[] {
+
+    if (this.selectedStatusFilter === 'All') {
+      return this.pendingDCRs;
+    }
+
+    return this.pendingDCRs.filter(dcr =>
+      dcr.status?.trim().toLowerCase() ===
+      this.selectedStatusFilter.toLowerCase()
+    );
+  }
+
+  // ALL PENDING DCRs THAT THE USER CAN APPROVE.
+  get selectableDCRs(): DCRPending[] {
+
+    return this.pendingDCRs.filter(dcr =>
+      this.canTakeAction(dcr)
+    );
+  }
+
+  // SELECTED AND STILL ELIGIBLE DCRs
+  get selectedPendingDCRs(): DCRPending[] {
+
+    return this.pendingDCRs.filter(dcr =>
+      this.selectedDcrIds.includes(dcr.dcrRequestId) &&
+      this.canTakeAction(dcr)
+    );
+  }
+
+  // STATUS COUNTS
+  get pendingCount(): number {
+
+    return this.pendingDCRs.filter(dcr =>
+      dcr.status?.trim().toLowerCase() === 'pending'
+    ).length;
+  }
+
+  get approvedCount(): number {
+
+    return this.pendingDCRs.filter(dcr =>
+      dcr.status?.trim().toLowerCase() === 'approved'
+    ).length;
+  }
+
+  get rejectedCount(): number {
+
+    return this.pendingDCRs.filter(dcr =>
+      dcr.status?.trim().toLowerCase() === 'rejected'
+    ).length;
+  }
+
+  // CHECK WHETHER ALL ELIGIBLE PENDING DCRs ARE SELECTED
+  get isAllVisibleSelected(): boolean {
+
+    const eligible = this.selectableDCRs;
+
+    return eligible.length > 0 &&
+      eligible.every(dcr =>
+        this.selectedDcrIds.includes(dcr.dcrRequestId)
+      );
+  }
+
+  // LOAD DCRs FROM BACKEND
   loadPendingDCRs(showLoading = true): void {
 
     if (this.requestInProgress) {
@@ -86,6 +170,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
     this.dcrService.getPendingDCRs()
       .pipe(
         finalize(() => {
+
           console.timeEnd('Pending DCR API + processing');
 
           this.ngZone.run(() => {
@@ -96,19 +181,36 @@ export class PendingApprovals implements OnInit, OnDestroy {
         })
       )
       .subscribe({
-        next: (response) => {
+
+        next: response => {
 
           this.ngZone.run(() => {
 
             this.pendingDCRs = (response.data ?? []).map(dcr => ({
               ...dcr,
+              status: dcr.status || 'Pending',
+              canTakeAction: dcr.canTakeAction === true,
               effectiveDateInput:
                 dcr.effectiveDateofImplementation || ''
             }));
 
+            // Remove selections for DCRs that are no longer eligible.
+            const eligibleIds = this.pendingDCRs
+              .filter(dcr => this.canTakeAction(dcr))
+              .map(dcr => dcr.dcrRequestId);
+
+            this.selectedDcrIds = this.selectedDcrIds.filter(id =>
+              eligibleIds.includes(id)
+            );
+
             console.log(
-              'Pending DCR records received:',
+              'DCR records received:',
               this.pendingDCRs.length
+            );
+
+            console.log(
+              'Eligible DCRs:',
+              eligibleIds.length
             );
 
             console.log(
@@ -120,15 +222,15 @@ export class PendingApprovals implements OnInit, OnDestroy {
           });
         },
 
-        error: (error) => {
+        error: error => {
 
           this.ngZone.run(() => {
 
-            console.error('Pending DCR loading failed:', error);
+            console.error('DCR loading failed:', error);
 
             this.errorMessage =
               error.error?.message ||
-              'Unable to load pending document change requests. Please try again.';
+              'Unable to load document change requests. Please try again.';
 
             this.cdr.detectChanges();
           });
@@ -136,10 +238,127 @@ export class PendingApprovals implements OnInit, OnDestroy {
       });
   }
 
+  // SELECT OR DESELECT ONE DCR
+  toggleDcrSelection(dcr: DCRPending, checked: boolean): void {
+
+    if (!this.canTakeAction(dcr)) {
+      return;
+    }
+
+    if (checked) {
+
+      if (!this.selectedDcrIds.includes(dcr.dcrRequestId)) {
+        this.selectedDcrIds = [
+          ...this.selectedDcrIds,
+          dcr.dcrRequestId
+        ];
+      }
+
+    } else {
+
+      this.selectedDcrIds = this.selectedDcrIds.filter(
+        id => id !== dcr.dcrRequestId
+      );
+    }
+  }
+
+  // SELECT OR DESELECT ALL ELIGIBLE PENDING DCRs
+  toggleSelectAll(checked: boolean): void {
+
+    const eligibleIds = this.selectableDCRs.map(
+      dcr => dcr.dcrRequestId
+    );
+
+    if (checked) {
+
+      this.selectedDcrIds = Array.from(
+        new Set([
+          ...this.selectedDcrIds,
+          ...eligibleIds
+        ])
+      );
+
+    } else {
+
+      this.selectedDcrIds = this.selectedDcrIds.filter(
+        id => !eligibleIds.includes(id)
+      );
+    }
+  }
+
+  // CHECK WHETHER A DCR IS SELECTED
+  isDcrSelected(dcrId: number): boolean {
+    return this.selectedDcrIds.includes(dcrId);
+  }
+
+  // CLEAR BULK SELECTION
+  clearBulkSelection(): void {
+
+    this.selectedDcrIds = [];
+    this.bulkEffectiveDates = {};
+    this.errorMessage = '';
+  }
+
+  // OPEN DCR DETAILS MODAL
+  openDcrModal(dcr: DCRPending): void {
+
+    this.selectedDcr = dcr;
+    this.showDcrModal = true;
+
+    this.rejectingDcrId = null;
+    this.rejectionComments = '';
+    this.errorMessage = '';
+
+    this.selectedDcr.effectiveDateInput =
+      this.selectedDcr.effectiveDateofImplementation || '';
+
+    document.body.style.overflow = 'hidden';
+  }
+
+  // CLOSE DCR DETAILS MODAL
+  closeDcrModal(): void {
+
+    if (this.isSubmitting || this.isBulkSubmitting) {
+      return;
+    }
+
+    this.showDcrModal = false;
+    this.selectedDcr = null;
+
+    this.rejectingDcrId = null;
+    this.rejectionComments = '';
+
+    document.body.style.overflow = '';
+  }
+
   // IDENTIFY QMS FINAL APPROVAL
   isQmsFinal(dcr: DCRPending): boolean {
+
     return dcr.currentApprovalType?.trim().toLowerCase()
       === 'qmsfinal';
+  }
+
+  // CHECK WHETHER CURRENT USER CAN TAKE ACTION
+  canTakeAction(dcr: DCRPending): boolean {
+
+    return dcr.canTakeAction === true &&
+      dcr.status?.trim().toLowerCase() === 'pending';
+  }
+
+  // STATUS CSS CLASS
+  getStatusClass(status: string): string {
+
+    switch (status?.trim().toLowerCase()) {
+
+      case 'approved':
+        return 'status-approved';
+
+      case 'rejected':
+        return 'status-rejected';
+
+      default:
+        return 'status-pending';
+    }
   }
 
   // CLOSE EFFECTIVE DATE VALIDATION POPUP
@@ -147,10 +366,14 @@ export class PendingApprovals implements OnInit, OnDestroy {
     this.showEffectiveDatePopup = false;
   }
 
-  // ACCEPT DCR
+  // ACCEPT ONE DCR
   acceptDCR(dcr: DCRPending): void {
 
-    if (this.isSubmitting) {
+    if (
+      this.isSubmitting ||
+      this.isBulkSubmitting ||
+      !this.canTakeAction(dcr)
+    ) {
       return;
     }
 
@@ -161,10 +384,8 @@ export class PendingApprovals implements OnInit, OnDestroy {
       effectiveDate = dcr.effectiveDateInput?.trim() || null;
 
       if (!effectiveDate) {
-
         this.errorMessage = '';
         this.showEffectiveDatePopup = true;
-
         return;
       }
     }
@@ -188,7 +409,11 @@ export class PendingApprovals implements OnInit, OnDestroy {
   // OPEN REJECTION FORM
   openRejectForm(dcr: DCRPending): void {
 
-    if (this.isSubmitting) {
+    if (
+      this.isSubmitting ||
+      this.isBulkSubmitting ||
+      !this.canTakeAction(dcr)
+    ) {
       return;
     }
 
@@ -211,10 +436,14 @@ export class PendingApprovals implements OnInit, OnDestroy {
     this.errorMessage = '';
   }
 
-  // REJECT DCR
+  // REJECT ONE DCR
   rejectDCR(dcr: DCRPending): void {
 
-    if (this.isSubmitting) {
+    if (
+      this.isSubmitting ||
+      this.isBulkSubmitting ||
+      !this.canTakeAction(dcr)
+    ) {
       return;
     }
 
@@ -234,7 +463,227 @@ export class PendingApprovals implements OnInit, OnDestroy {
     );
   }
 
-  // SUBMIT APPROVAL OR REJECTION
+  // OPEN BULK APPROVAL
+  openBulkApproval(): void {
+
+    if (this.isSubmitting || this.isBulkSubmitting) {
+      return;
+    }
+
+    const selected = this.selectedPendingDCRs;
+
+    if (selected.length === 0) {
+      this.errorMessage =
+        'Please select at least one pending DCR.';
+      return;
+    }
+
+    this.errorMessage = '';
+
+    // QMS Final requires a date for every selected DCR.
+    const requiresEffectiveDates = selected.some(dcr =>
+      this.isQmsFinal(dcr)
+    );
+
+    if (requiresEffectiveDates) {
+
+      this.bulkEffectiveDates = {};
+
+      selected.forEach(dcr => {
+
+        this.bulkEffectiveDates[dcr.dcrRequestId] =
+          dcr.effectiveDateInput ||
+          dcr.effectiveDateofImplementation ||
+          '';
+      });
+
+      this.showBulkApprovalModal = true;
+      document.body.style.overflow = 'hidden';
+
+      return;
+    }
+
+    // Department approval can proceed directly.
+    const confirmed = window.confirm(
+      `Are you sure you want to approve ${selected.length} selected DCR(s)?`
+    );
+
+    if (confirmed) {
+      this.submitBulkApproval();
+    }
+  }
+
+  // CLOSE BULK APPROVAL MODAL
+  closeBulkApprovalModal(): void {
+
+    if (this.isBulkSubmitting) {
+      return;
+    }
+
+    this.showBulkApprovalModal = false;
+    this.bulkEffectiveDates = {};
+
+    document.body.style.overflow = '';
+  }
+
+  // CONFIRM QMS FINAL BULK APPROVAL
+  confirmBulkApproval(): void {
+
+    if (this.isBulkSubmitting || this.isSubmitting) {
+      return;
+    }
+
+    const selected = this.selectedPendingDCRs;
+
+    if (selected.length === 0) {
+      this.errorMessage =
+        'No eligible pending DCRs are selected.';
+      return;
+    }
+
+    // Every QMS Final DCR must have its own effective date.
+    const missingDate = selected.find(dcr =>
+      this.isQmsFinal(dcr) &&
+      !this.bulkEffectiveDates[dcr.dcrRequestId]?.trim()
+    );
+
+    if (missingDate) {
+      this.errorMessage =
+        `Please select the effective date for ${missingDate.referenceNumber}.`;
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `You are about to approve ${selected.length} DCR(s). Continue?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    this.submitBulkApproval();
+  }
+
+  // SEND BULK APPROVAL REQUEST TO BACKEND
+  private submitBulkApproval(): void {
+
+    if (this.isBulkSubmitting || this.isSubmitting) {
+      return;
+    }
+
+    const selected = this.selectedPendingDCRs;
+
+    if (selected.length === 0) {
+      return;
+    }
+
+    const requests: BulkDCRApprovalItem[] = selected.map(dcr => {
+
+      const item: BulkDCRApprovalItem = {
+        dcrRequestId: dcr.dcrRequestId
+      };
+
+      if (this.isQmsFinal(dcr)) {
+
+        item.effectiveDateofImplementation =
+          this.bulkEffectiveDates[dcr.dcrRequestId];
+      }
+
+      return item;
+    });
+
+    this.isBulkSubmitting = true;
+    this.errorMessage = '';
+    this.clearSuccessMessage();
+
+    this.dcrService.bulkApproveDCR({ requests })
+      .pipe(
+        finalize(() => {
+
+          this.ngZone.run(() => {
+            this.isBulkSubmitting = false;
+            this.cdr.detectChanges();
+          });
+        })
+      )
+      .subscribe({
+
+        next: response => {
+
+          this.ngZone.run(() => {
+
+            const approved = response.approvedCount ?? 0;
+            const failed = response.failedCount ?? 0;
+
+            this.successMessage =
+              `${approved} DCR(s) approved successfully.`;
+
+            if (failed > 0) {
+
+              const failedDetails = (response.data ?? [])
+                .filter(item => !item.success)
+                .map(item =>
+                  `DCR ID ${item.dcrRequestId}: ${item.message}`
+                )
+                .join(' | ');
+
+              this.errorMessage =
+                `${failed} DCR(s) could not be approved. ${failedDetails}`;
+            }
+
+            // Identify successfully approved QMS Final DCRs.
+            const successfulIds = new Set(
+              (response.data ?? [])
+                .filter(item => item.success)
+                .map(item => item.dcrRequestId)
+            );
+
+            const successfullyFinalApproved = selected.filter(dcr =>
+              this.isQmsFinal(dcr) &&
+              successfulIds.has(dcr.dcrRequestId)
+            );
+
+            this.selectedDcrIds = [];
+            this.bulkEffectiveDates = {};
+            this.showBulkApprovalModal = false;
+
+            document.body.style.overflow = '';
+
+            this.startSuccessTimer();
+
+            this.cdr.detectChanges();
+
+            // Automatically download PDFs for successful QMS Final approvals.
+            // A short delay separates multiple browser download requests.
+            successfullyFinalApproved.forEach((dcr, index) => {
+
+              window.setTimeout(() => {
+                this.downloadDcrPdf(dcr, true);
+              }, index * 1000);
+
+            });
+
+            this.loadPendingDCRs();
+          });
+        },
+
+        error: error => {
+
+          this.ngZone.run(() => {
+
+            console.error('Bulk approval failed:', error);
+
+            this.errorMessage =
+              error.error?.message ||
+              'Unable to process bulk approval. Please try again.';
+
+            this.cdr.detectChanges();
+          });
+        }
+      });
+  }
+
+  // SUBMIT INDIVIDUAL APPROVAL OR REJECTION
   private submitDecision(
     dcr: DCRPending,
     action: 'Approved' | 'Rejected',
@@ -242,7 +691,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
     effectiveDate: string | null
   ): void {
 
-    if (this.isSubmitting) {
+    if (this.isSubmitting || this.isBulkSubmitting) {
       return;
     }
 
@@ -276,6 +725,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
     )
     .pipe(
       finalize(() => {
+
         this.ngZone.run(() => {
           this.isSubmitting = false;
           this.submittingDcrId = null;
@@ -285,7 +735,8 @@ export class PendingApprovals implements OnInit, OnDestroy {
       })
     )
     .subscribe({
-      next: (response) => {
+
+      next: response => {
 
         this.ngZone.run(() => {
 
@@ -299,16 +750,25 @@ export class PendingApprovals implements OnInit, OnDestroy {
           this.rejectingDcrId = null;
           this.rejectionComments = '';
 
+          this.showDcrModal = false;
+          this.selectedDcr = null;
+
+          document.body.style.overflow = '';
+
           this.startSuccessTimer();
 
           this.cdr.detectChanges();
 
-          // Refresh after successful approval/rejection.
+          // Automatically download PDF only after QMS Final approval.
+          if (action === 'Approved' && this.isQmsFinal(dcr)) {
+            this.downloadDcrPdf(dcr, true);
+          }
+
           this.loadPendingDCRs();
         });
       },
 
-      error: (error) => {
+      error: error => {
 
         this.ngZone.run(() => {
 
@@ -322,6 +782,108 @@ export class PendingApprovals implements OnInit, OnDestroy {
         });
       }
     });
+  }
+
+  // DOWNLOAD DCR PDF
+  downloadDcrPdf(dcr: DCRPending, automatic = false): void {
+
+    if (this.pdfDownloadingIds.includes(dcr.dcrRequestId)) {
+      return;
+    }
+
+    this.errorMessage = '';
+
+    this.pdfDownloadingIds = [
+      ...this.pdfDownloadingIds,
+      dcr.dcrRequestId
+    ];
+
+    this.dcrService.getDCRPdf(dcr.dcrRequestId)
+      .pipe(
+        finalize(() => {
+
+          this.ngZone.run(() => {
+
+            this.pdfDownloadingIds =
+              this.pdfDownloadingIds.filter(
+                id => id !== dcr.dcrRequestId
+              );
+
+            this.cdr.detectChanges();
+          });
+        })
+      )
+      .subscribe({
+
+        next: blob => {
+
+          this.ngZone.run(() => {
+
+            if (!blob || blob.size === 0) {
+
+              this.errorMessage =
+                `The PDF for ${dcr.referenceNumber} is empty or unavailable.`;
+
+              this.cdr.detectChanges();
+              return;
+            }
+
+            const objectUrl = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+
+            const safeReferenceNumber =
+              (dcr.referenceNumber || `DCR-${dcr.dcrRequestId}`)
+                .replace(/[<>:"/\\|?*]/g, '_');
+
+            link.href = objectUrl;
+            link.download = `${safeReferenceNumber}.pdf`;
+
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            window.setTimeout(() => {
+              URL.revokeObjectURL(objectUrl);
+            }, 60000);
+
+            if (automatic) {
+
+              this.successMessage =
+                `DCR ${dcr.referenceNumber} approved successfully. PDF download started.`;
+
+              this.startSuccessTimer();
+            }
+
+            this.cdr.detectChanges();
+          });
+        },
+
+        error: error => {
+
+          this.ngZone.run(() => {
+
+            console.error(
+              `PDF download failed for DCR ${dcr.referenceNumber}:`,
+              error
+            );
+
+            if (automatic) {
+
+              this.errorMessage =
+                `DCR ${dcr.referenceNumber} was approved, but its PDF could not be downloaded. Please use Download PDF to try again.`;
+
+            } else {
+
+              this.errorMessage =
+                error.error?.message ||
+                `Unable to download the PDF for DCR ${dcr.referenceNumber}. Please try again.`;
+            }
+
+            this.cdr.detectChanges();
+          });
+        }
+      });
   }
 
   // VIEW / DOWNLOAD ATTACHMENT
@@ -365,6 +927,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
     this.dcrService.getDCRAttachment(dcr.dcrRequestId)
       .pipe(
         finalize(() => {
+
           this.ngZone.run(() => {
             this.attachmentLoadingId = null;
             this.cdr.detectChanges();
@@ -372,7 +935,8 @@ export class PendingApprovals implements OnInit, OnDestroy {
         })
       )
       .subscribe({
-        next: (blob) => {
+
+        next: blob => {
 
           const objectUrl = URL.createObjectURL(blob);
 
@@ -401,7 +965,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
           }
         },
 
-        error: (error) => {
+        error: error => {
 
           this.ngZone.run(() => {
 

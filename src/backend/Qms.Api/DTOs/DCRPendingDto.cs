@@ -1,3 +1,4 @@
+
 namespace Qms.Api.DTOs;
 
 public class DCRPendingDto
@@ -28,12 +29,17 @@ public class DCRPendingDto
     public string? DescriptionAfterchange { get; set; }
     public string? Reasonforchange { get; set; }
 
-    // Attachment details
     public bool HasAttachment { get; set; }
     public string? AttachmentFileName { get; set; }
 
     public int CurrentStageOrder { get; set; }
     public string CurrentApprovalType { get; set; } = string.Empty;
+
+    // Pending, Approved or Rejected for this logged-in user.
+    public string Status { get; set; } = string.Empty;
+
+    // Only pending requests allow approval or rejection.
+    public bool CanTakeAction { get; set; }
 
     public List<DCRApprovalHistoryDto> ApprovalHistory { get; set; } = new();
 }

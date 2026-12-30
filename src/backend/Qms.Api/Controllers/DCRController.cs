@@ -19,10 +19,13 @@ public class DCRController : ControllerBase
     }
 
     // POST: api/DCR
-    [HttpPost]
-    [Consumes("multipart/form-data")]
-    public async Task<IActionResult> CreateDCR(
-        [FromForm] DCRCreateDto request)
+   // POST: api/DCR
+[HttpPost]
+[Consumes("multipart/form-data")]
+[RequestSizeLimit(55 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 55 * 1024 * 1024)]
+public async Task<IActionResult> CreateDCR(
+    [FromForm] DCRCreateDto request)
     {
         try
         {

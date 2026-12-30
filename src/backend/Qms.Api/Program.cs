@@ -30,6 +30,7 @@ builder.Services.AddScoped<IDocumentTypeAdminService, DocumentTypeAdminService>(
 builder.Services.AddScoped<IDocumentApprovalMatrixService, DocumentApprovalMatrixService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IDCRService, DCRService>();
+builder.Services.AddScoped<DCRPdfService>();
 
 builder.Services.AddScoped<
     IWorkflowApprovalService,
