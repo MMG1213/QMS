@@ -2432,6 +2432,7 @@ export class MasterListComponent implements OnInit {
 
   openProfile(): void {
     this.closeProfileMenu();
+    void this.router.navigate(['/qms/profile']);
   }
 
   // --------------------------------------------------

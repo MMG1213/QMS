@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 
 import { Login } from './components/login/login';
 import { MasterListComponent } from './pages/qms-dashboard/master-list/master-list';
+import { MyProfileComponent } from './pages/my-profile/my-profile';
 
 // DCR components
 import { DcrLayout } from './pages/dcr/dcr-layout/dcr-layout';
@@ -36,6 +37,8 @@ export const routes: Routes = [
         redirectTo: '',
         pathMatch: 'full'
       },
+
+      { path: 'profile', component: MyProfileComponent },
 
       // DCR
       {

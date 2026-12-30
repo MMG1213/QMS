@@ -27,4 +27,6 @@ public class AppUser
     public DateTime? UpdatedAtUtc { get; set; }
 
     public int TokenVersion { get; set; } = 0;
+
+    public MyProfile? MyProfile { get; set; }
 }

@@ -448,6 +448,12 @@ namespace Qms.Api.Migrations
                     b.Property<string>("Standard")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("StandardKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComputedColumnSql("ISNULL(CONVERT(nvarchar(100), [Standard]), N'')", true);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -464,10 +470,12 @@ namespace Qms.Api.Migrations
 
                     b.HasIndex("DepartmentId");
 
-                    b.HasIndex("DocumentNo")
-                        .IsUnique();
-
                     b.HasIndex("DocumentTypeId");
+
+                    b.HasIndex("DocumentNo", "DocumentTypeId", "DepartmentId", "StandardKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Documents_DocumentNo_Type_Department_Standard")
+                        .HasFilter("[StandardKey] IS NOT NULL");
 
                     b.ToTable("Documents");
                 });
@@ -734,6 +742,45 @@ namespace Qms.Api.Migrations
                     b.ToTable("MachinesLists");
                 });
 
+            modelBuilder.Entity("Qms.Api.Models.MyProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("InAppNotifications")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("ProfilePhotoContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProfilePhotoPath")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("System");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("MyProfiles", (string)null);
+                });
+
             modelBuilder.Entity("Qms.Api.Models.PasswordResetToken", b =>
                 {
                     b.Property<int>("Id")
@@ -923,12 +970,10 @@ namespace Qms.Api.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("InstrumentRange")
-                        .IsRequired()
                         .HasMaxLength(75)
                         .HasColumnType("nvarchar(75)");
 
                     b.Property<string>("InstrumentSlNum")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
@@ -943,7 +988,6 @@ namespace Qms.Api.Migrations
                         .HasColumnType("nvarchar(75)");
 
                     b.Property<string>("Remarks")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -1282,6 +1326,17 @@ namespace Qms.Api.Migrations
                     b.Navigation("DocumentType");
                 });
 
+            modelBuilder.Entity("Qms.Api.Models.MyProfile", b =>
+                {
+                    b.HasOne("Qms.Api.Models.AppUser", "User")
+                        .WithOne("MyProfile")
+                        .HasForeignKey("Qms.Api.Models.MyProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Qms.Api.Models.PasswordResetToken", b =>
                 {
                     b.HasOne("Qms.Api.Models.AppUser", "User")
@@ -1378,6 +1433,11 @@ namespace Qms.Api.Migrations
                     b.Navigation("DepartmentApprovalLevel");
 
                     b.Navigation("WorkFlowInstance");
+                });
+
+            modelBuilder.Entity("Qms.Api.Models.AppUser", b =>
+                {
+                    b.Navigation("MyProfile");
                 });
 
             modelBuilder.Entity("Qms.Api.Models.DepartmentApprovalMapping", b =>
