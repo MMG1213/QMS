@@ -8,53 +8,70 @@ namespace Qms.Api.Migrations
     public partial class ReplaceDepartmentHeadUserIdWithName : Migration
     {
         /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropForeignKey(
-                name: "FK_QMSDepartments_AppUsers_DepartmentHeadUserId",
-                table: "QMSDepartments");
+protected override void Up(MigrationBuilder migrationBuilder)
+{
+    migrationBuilder.Sql(@"
+        IF COL_LENGTH('dbo.QMSDepartments', 'DepartmentHeadUserId') IS NOT NULL
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM sys.foreign_keys
+                WHERE name = 'FK_QMSDepartments_AppUsers_DepartmentHeadUserId'
+            )
+                ALTER TABLE dbo.QMSDepartments
+                DROP CONSTRAINT FK_QMSDepartments_AppUsers_DepartmentHeadUserId;
 
-            migrationBuilder.DropIndex(
-                name: "IX_QMSDepartments_DepartmentHeadUserId",
-                table: "QMSDepartments");
+            IF EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE name = 'IX_QMSDepartments_DepartmentHeadUserId'
+                AND object_id = OBJECT_ID('dbo.QMSDepartments')
+            )
+                DROP INDEX IX_QMSDepartments_DepartmentHeadUserId
+                ON dbo.QMSDepartments;
 
-            migrationBuilder.DropColumn(
-                name: "DepartmentHeadUserId",
-                table: "QMSDepartments");
+            ALTER TABLE dbo.QMSDepartments
+            DROP COLUMN DepartmentHeadUserId;
+        END;
 
-            migrationBuilder.AddColumn<string>(
-                name: "DepartmentHeadName",
-                table: "QMSDepartments",
-                type: "nvarchar(150)",
-                maxLength: 150,
-                nullable: true);
-        }
+        IF COL_LENGTH('dbo.QMSDepartments', 'DepartmentHeadName') IS NULL
+        BEGIN
+            ALTER TABLE dbo.QMSDepartments
+            ADD DepartmentHeadName nvarchar(150) NULL;
+        END;
+    ");
+}
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropColumn(
-                name: "DepartmentHeadName",
-                table: "QMSDepartments");
+protected override void Down(MigrationBuilder migrationBuilder)
+{
+    migrationBuilder.Sql(@"
+        IF COL_LENGTH('dbo.QMSDepartments', 'DepartmentHeadName') IS NOT NULL
+            ALTER TABLE dbo.QMSDepartments
+            DROP COLUMN DepartmentHeadName;
 
-            migrationBuilder.AddColumn<int>(
-                name: "DepartmentHeadUserId",
-                table: "QMSDepartments",
-                type: "int",
-                nullable: true);
+        IF COL_LENGTH('dbo.QMSDepartments', 'DepartmentHeadUserId') IS NULL
+        BEGIN
+            ALTER TABLE dbo.QMSDepartments
+            ADD DepartmentHeadUserId int NULL;
+        END;
 
-            migrationBuilder.CreateIndex(
-                name: "IX_QMSDepartments_DepartmentHeadUserId",
-                table: "QMSDepartments",
-                column: "DepartmentHeadUserId");
+        IF NOT EXISTS (
+            SELECT 1 FROM sys.indexes
+            WHERE name = 'IX_QMSDepartments_DepartmentHeadUserId'
+            AND object_id = OBJECT_ID('dbo.QMSDepartments')
+        )
+            CREATE INDEX IX_QMSDepartments_DepartmentHeadUserId
+            ON dbo.QMSDepartments(DepartmentHeadUserId);
 
-            migrationBuilder.AddForeignKey(
-                name: "FK_QMSDepartments_AppUsers_DepartmentHeadUserId",
-                table: "QMSDepartments",
-                column: "DepartmentHeadUserId",
-                principalTable: "AppUsers",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Restrict);
-        }
+        IF NOT EXISTS (
+            SELECT 1 FROM sys.foreign_keys
+            WHERE name = 'FK_QMSDepartments_AppUsers_DepartmentHeadUserId'
+        )
+            ALTER TABLE dbo.QMSDepartments
+            ADD CONSTRAINT FK_QMSDepartments_AppUsers_DepartmentHeadUserId
+            FOREIGN KEY (DepartmentHeadUserId)
+            REFERENCES dbo.AppUsers(Id)
+            ON DELETE NO ACTION;
+    ");
+}
+
     }
 }

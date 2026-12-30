@@ -1,6 +1,49 @@
 
 <div class="raise-dcr-container">
 
+  <!-- ========================================== -->
+  <!-- SUCCESS POPUP -->
+  <!-- ========================================== -->
+
+  <div class="success-modal-overlay" *ngIf="successMessage">
+
+    <div class="success-modal">
+
+      <div class="success-icon">
+        ✓
+      </div>
+
+      <h2>DCR Submitted Successfully!</h2>
+
+      <p>
+        Your Document Change Request has been submitted successfully.
+      </p>
+
+      <div class="success-reference" *ngIf="dcrReferenceNumber">
+
+        <span>Reference Number</span>
+
+        <strong>{{ dcrReferenceNumber }}</strong>
+
+      </div>
+
+      <button
+        type="button"
+        class="success-modal-button"
+        (click)="successMessage = ''">
+
+        Continue
+
+      </button>
+
+    </div>
+
+  </div>
+
+  <!-- ========================================== -->
+  <!-- FORM TOOLBAR -->
+  <!-- ========================================== -->
+
   <div class="form-toolbar">
     <div>
       <span class="eyebrow">FUJITEC QUALITY MANAGEMENT SYSTEM</span>
@@ -9,19 +52,26 @@
     </div>
   </div>
 
-  <div class="alert success-alert" *ngIf="successMessage">
-    ✓ {{ successMessage }}
-  </div>
+  <!-- ========================================== -->
+  <!-- ERROR MESSAGE -->
+  <!-- ========================================== -->
 
   <div class="alert error-alert" *ngIf="errorMessage">
     ! {{ errorMessage }}
   </div>
 
+  <!-- ========================================== -->
+  <!-- DCR FORM -->
+  <!-- ========================================== -->
+
   <form #dcrForm="ngForm" (ngSubmit)="submitDCR()">
 
     <div class="document-sheet">
 
+      <!-- DOCUMENT HEADER -->
+
       <div class="document-header">
+
         <img
           class="fujitec-logo"
           src="/assets/fujitec-logo.png"
@@ -30,19 +80,30 @@
         <div class="document-title">
           DOCUMENT CHANGE REQUEST
         </div>
+
       </div>
+
+      <!-- RECIPIENT -->
 
       <div class="recipient-row">
         <strong>To:</strong>
         <span>Quality Manager,</span>
       </div>
 
+      <!-- ========================================== -->
+      <!-- DCR DETAILS TABLE -->
+      <!-- ========================================== -->
+
       <table class="dcr-table">
+
         <tbody>
 
-          <!-- Reference and Request Date -->
+          <!-- REFERENCE NUMBER AND REQUEST DATE -->
+
           <tr>
+
             <th>DCR Reference Number</th>
+
             <td>
               <input
                 type="text"
@@ -53,7 +114,11 @@
                 class="readonly-field">
             </td>
 
-            <th>Date of Request <span class="required">*</span></th>
+            <th>
+              Date of Request
+              <span class="required">*</span>
+            </th>
+
             <td>
               <input
                 type="date"
@@ -62,13 +127,20 @@
                 readonly
                 required>
             </td>
+
           </tr>
 
-          <!-- Department and Standard -->
+          <!-- DEPARTMENT AND STANDARD -->
+
           <tr>
-            <th>Department <span class="required">*</span></th>
+
+            <th>
+              Department
+              <span class="required">*</span>
+            </th>
 
             <td>
+
               <input
                 type="text"
                 name="departmentName"
@@ -86,11 +158,16 @@
                 *ngIf="!loadingDepartments && !departmentName">
                 Unable to load your department.
               </small>
+
             </td>
 
-            <th>Standard <span class="required">*</span></th>
+            <th>
+              Standard
+              <span class="required">*</span>
+            </th>
 
             <td>
+
               <select
                 name="standard"
                 [(ngModel)]="standard"
@@ -98,19 +175,28 @@
                 required>
 
                 <option value="">Select Standard</option>
-                <option value="ISO 9001:2015">ISO 9001</option>
-                <option value="ISO 14001:2015">ISO 14001</option>
-                <option value="ISO 45001:2018">ISO 45001</option>
+                <option value="ISO 9001">ISO 9001</option>
+                <option value="ISO 14001">ISO 14001</option>
+                <option value="ISO 45001">ISO 45001</option>
+                <option value="IMS">IMS</option>
 
               </select>
+
             </td>
+
           </tr>
 
-          <!-- Purpose and Document Type -->
+          <!-- DCR PURPOSE AND DOCUMENT TYPE -->
+
           <tr>
-            <th>DCR Purpose <span class="required">*</span></th>
+
+            <th>
+              DCR Purpose
+              <span class="required">*</span>
+            </th>
 
             <td>
+
               <select
                 name="requestType"
                 [(ngModel)]="requestType"
@@ -123,11 +209,16 @@
                 <option value="Obsolete">Obsolete</option>
 
               </select>
+
             </td>
 
-            <th>Document Type <span class="required">*</span></th>
+            <th>
+              Document Type
+              <span class="required">*</span>
+            </th>
 
             <td>
+
               <select
                 name="documentTypeName"
                 [(ngModel)]="documentTypeName"
@@ -140,7 +231,9 @@
                 <option
                   *ngFor="let type of documentTypes"
                   [value]="type.typeName">
+
                   {{ type.typeName }}
+
                 </option>
 
               </select>
@@ -148,10 +241,13 @@
               <small *ngIf="loadingDocumentTypes">
                 Loading document types...
               </small>
+
             </td>
+
           </tr>
 
-          <!-- Existing Document Selection -->
+          <!-- EXISTING DOCUMENT SELECTION -->
+
           <tr *ngIf="isExistingDocumentRequest">
 
             <th>
@@ -190,17 +286,26 @@
 
               <small
                 *ngIf="!loadingDocuments && existingDocuments.length === 0">
+
                 No existing documents available for the selected filters.
+
               </small>
 
             </td>
+
           </tr>
 
-          <!-- Document Title -->
+          <!-- DOCUMENT TITLE -->
+
           <tr>
-            <th>Document Title <span class="required">*</span></th>
+
+            <th>
+              Document Title
+              <span class="required">*</span>
+            </th>
 
             <td colspan="3">
+
               <input
                 type="text"
                 name="documentTitle"
@@ -210,14 +315,19 @@
                 [readonly]="isExistingDocumentRequest"
                 [class.readonly-field]="isExistingDocumentRequest"
                 required>
+
             </td>
+
           </tr>
 
-          <!-- Document Number and Current Revision -->
+          <!-- DOCUMENT NUMBER AND CURRENT REVISION -->
+
           <tr>
+
             <th>Document No</th>
 
             <td>
+
               <input
                 type="text"
                 name="documentNo"
@@ -226,18 +336,25 @@
                 placeholder="Document number"
                 [readonly]="isExistingDocumentRequest"
                 [class.readonly-field]="isExistingDocumentRequest">
+
             </td>
 
             <th>
+
               Current Revision
+
               <span
                 class="required"
                 *ngIf="requestType === 'Addition'">
+
                 *
+
               </span>
+
             </th>
 
             <td>
+
               <input
                 type="text"
                 name="currentRevision"
@@ -248,25 +365,32 @@
                 [placeholder]="requestType === 'Addition'
                   ? 'Enter current revision'
                   : 'Automatically populated from Master List'">
+
             </td>
+
           </tr>
 
-          <!-- Effective Date and New Revision -->
+          <!-- EFFECTIVE DATE AND NEW REVISION -->
+
           <tr>
+
             <th>Effective Date of Implementation</th>
 
             <td>
+
               <input
                 type="date"
                 name="effectiveDateOfImplementation"
                 [(ngModel)]="effectiveDateOfImplementation"
                 readonly
                 class="readonly-field">
+
             </td>
 
             <th>New Revision Number</th>
 
             <td>
+
               <input
                 type="text"
                 name="newRevision"
@@ -277,42 +401,58 @@
                 [placeholder]="requestType === 'Revision'
                   ? 'Calculated automatically'
                   : 'Not applicable'">
+
             </td>
+
           </tr>
 
-          <!-- Process Owner and Approval Date -->
+          <!-- PROCESS OWNER AND APPROVAL DATE -->
+
           <tr>
+
             <th>Process Owner</th>
 
             <td>
+
               <input
                 type="text"
                 name="processOwner"
                 [(ngModel)]="processOwner"
-                placeholder="Enter Process Owner">
+                readonly
+                class="readonly-field"
+                placeholder="Loading Process Owner...">
+
             </td>
 
             <th>Approval Date</th>
 
             <td>
+
               <input
                 type="date"
                 name="approvalDate"
                 [(ngModel)]="approvalDate"
                 readonly
                 class="readonly-field">
+
             </td>
+
           </tr>
 
-          <!-- Description Before -->
+          <!-- DESCRIPTION BEFORE CHANGES -->
+
           <tr>
+
             <th colspan="4" class="section-heading">
               Description Before Changes
             </th>
+
           </tr>
 
           <tr>
+
             <td colspan="4" class="large-cell">
+
               <textarea
                 name="descriptionBeforechange"
                 [(ngModel)]="descriptionBeforechange"
@@ -320,18 +460,25 @@
                 maxlength="2000"
                 placeholder="Describe the existing document or current condition">
               </textarea>
+
             </td>
+
           </tr>
 
-          <!-- Description After -->
+          <!-- DESCRIPTION AFTER CHANGES -->
+
           <tr>
+
             <th colspan="4" class="section-heading">
               Description After Changes
             </th>
+
           </tr>
 
           <tr>
+
             <td colspan="4" class="large-cell">
+
               <textarea
                 name="descriptionAfterchange"
                 [(ngModel)]="descriptionAfterchange"
@@ -339,14 +486,19 @@
                 maxlength="2000"
                 placeholder="Describe the proposed changes">
               </textarea>
+
             </td>
+
           </tr>
 
-          <!-- Reason for Changes -->
+          <!-- REASON FOR CHANGES -->
+
           <tr>
+
             <th>Reason for Changes</th>
 
             <td colspan="3" class="large-cell">
+
               <textarea
                 name="reasonforchange"
                 [(ngModel)]="reasonforchange"
@@ -354,62 +506,101 @@
                 maxlength="2000"
                 placeholder="Explain why this change is required">
               </textarea>
+
             </td>
+
           </tr>
 
-          <!-- Attachment -->
+          <!-- FILE ATTACHMENT -->
+
           <tr>
+
             <th>PDF / Excel File Attachment</th>
 
             <td colspan="3">
 
-              <input
-                #attachmentInput
-                type="file"
-                accept=".pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                (change)="onFileSelected($event)">
+              <div class="attachment-section">
 
-              <small *ngIf="attachment">
-                Selected file: {{ attachment.name }}
-              </small>
+                <input
+                  #attachmentInput
+                  type="file"
+                  name="attachment"
+                  accept=".pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  (change)="onFileSelected($event)">
+
+                <small
+                  class="selected-file"
+                  *ngIf="attachment">
+
+                  Selected file: {{ attachment.name }}
+
+                  ({{ (attachment.size / 1024 / 1024).toFixed(2) }} MB)
+
+                </small>
+
+                <small class="attachment-help">
+
+                  Allowed formats: PDF, XLS and XLSX.
+                  Maximum file size: 20 MB.
+
+                </small>
+
+              </div>
 
             </td>
+
           </tr>
 
-          <!-- Approval Decision -->
+          <!-- APPROVAL DECISION -->
+
           <tr>
+
             <th>Decision of Approval Authority</th>
 
             <td>
+
               <label class="approval-option">
+
                 <input
                   type="radio"
                   name="approvalDecision"
                   value="Accepted"
                   [(ngModel)]="approvalDecision"
                   disabled>
+
                 Accepted
+
               </label>
+
             </td>
 
             <td colspan="2">
+
               <label class="approval-option">
+
                 <input
                   type="radio"
                   name="approvalDecision"
                   value="Rejected"
                   [(ngModel)]="approvalDecision"
                   disabled>
+
                 Rejected
+
               </label>
+
             </td>
+
           </tr>
 
-          <!-- Rejection Reason -->
+          <!-- REJECTION REASON -->
+
           <tr>
+
             <th>If Rejected (Reason)</th>
 
             <td colspan="3">
+
               <textarea
                 name="rejectionReason"
                 [(ngModel)]="rejectionReason"
@@ -418,13 +609,17 @@
                 class="readonly-field"
                 placeholder="To be completed by the approver">
               </textarea>
+
             </td>
+
           </tr>
 
         </tbody>
+
       </table>
 
-      <!-- Footer -->
+      <!-- FORM FOOTER -->
+
       <div class="form-footer">
 
         <span>Fujitec Quality Management System</span>
@@ -436,7 +631,9 @@
             class="btn-clear"
             (click)="resetForm()"
             [disabled]="submitting">
+
             Clear
+
           </button>
 
           <button
@@ -449,8 +646,11 @@
           </button>
 
         </div>
+
       </div>
 
     </div>
+
   </form>
+
 </div>

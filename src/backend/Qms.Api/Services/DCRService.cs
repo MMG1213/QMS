@@ -1,5 +1,6 @@
 
 using System.Data;
+using System.IO.Compression;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
@@ -12,17 +13,26 @@ public class DCRService : IDCRService
 {
     private readonly QmsDbContext _context;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IWebHostEnvironment _environment;
+
+    private const long MaxAttachmentSize = 20 * 1024 * 1024;
 
     public DCRService(
         QmsDbContext context,
-        IHttpContextAccessor httpContextAccessor)
+        IHttpContextAccessor httpContextAccessor,
+        IWebHostEnvironment environment)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
+        _environment = environment;
     }
 
     public async Task<string> CreateDCRAsync(DCRCreateDto request)
     {
+        // Track the physical file so it can be deleted if the transaction fails.
+        string? savedAttachmentFullPath = null;
+        string? savedAttachmentRelativePath = null;
+
         // 1. Get logged-in employee ID from JWT.
         var userIdClaim = _httpContextAccessor.HttpContext?
             .User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -115,17 +125,23 @@ public class DCRService : IDCRService
                     "You are not authorized to raise DCR requests.");
             }
 
-            // 8. Process Owner is temporarily null.
-            // Department Head name will be populated later
-            // when the DepartHeadNames column is added to QMSDepartments.
-            // Process Owner does not control the approval workflow.
+            // 8. Automatically retrieve Process Owner from the department.
+            string? processOwnerName = department.DepartmentHeadName;
+
+            if (string.IsNullOrWhiteSpace(processOwnerName))
+            {
+                throw new InvalidOperationException(
+                    "Department Head Name is not configured for this department.");
+            }
+
+            processOwnerName = processOwnerName.Trim();
 
             // 9. Retrieve document type.
             DocumentType? documentType = null;
             Document? existingDocument = null;
 
             int? currentRevisionNumber = null;
-            int? newRevisionNumber = null;
+            int? newRevisionNumber = 0;
 
             if (requestType == "Addition")
             {
@@ -380,7 +396,61 @@ public class DCRService : IDCRService
             string referenceNumber =
                 $"{currentYear}_{nextDcrNumber:D3}";
 
-            // 15. Create DCR request.
+            // 15. Save attachment, if supplied.
+            if (request.Attachment != null &&
+                request.Attachment.Length > 0)
+            {
+                var attachment = request.Attachment;
+
+                if (attachment.Length > MaxAttachmentSize)
+                {
+                    throw new InvalidOperationException(
+                        "Attachment size cannot exceed 20 MB.");
+                }
+
+                string extension =
+                    Path.GetExtension(attachment.FileName).ToLowerInvariant();
+
+                if (extension != ".pdf" &&
+                    extension != ".xls" &&
+                    extension != ".xlsx")
+                {
+                    throw new InvalidOperationException(
+                        "Only PDF, XLS and XLSX attachments are allowed.");
+                }
+
+                // Read the uploaded file into memory.
+                // The size has already been limited to 20 MB.
+                await using var memoryStream = new MemoryStream();
+
+                await attachment.CopyToAsync(memoryStream);
+
+                byte[] fileBytes = memoryStream.ToArray();
+
+                // Validate actual file content.
+                ValidateAttachmentContent(fileBytes, extension);
+
+                string attachmentFolder =
+                    Path.Combine(_environment.ContentRootPath, "DCRAttachments");
+
+                Directory.CreateDirectory(attachmentFolder);
+
+                // Never use the original uploaded filename for physical storage.
+                string generatedFileName =
+                    $"{Guid.NewGuid():N}{extension}";
+
+                savedAttachmentFullPath =
+                    Path.Combine(attachmentFolder, generatedFileName);
+
+                savedAttachmentRelativePath =
+                    Path.Combine("DCRAttachments", generatedFileName);
+
+                await File.WriteAllBytesAsync(
+                    savedAttachmentFullPath,
+                    fileBytes);
+            }
+
+            // 16. Create DCR request.
             var dcrRequest = new DCRRequest
             {
                 ReferenceNumber = referenceNumber,
@@ -407,7 +477,7 @@ public class DCRService : IDCRService
 
                 NewRevisionNumber = newRevisionNumber,
 
-                ProcessOwnerId = null,
+                ProcessOwnerName = processOwnerName,
 
                 DescriptionBeforechange =
                     request.DescriptionBeforechange,
@@ -417,6 +487,8 @@ public class DCRService : IDCRService
 
                 Reasonforchange =
                     request.Reasonforchange,
+
+                AttachmentPath = savedAttachmentRelativePath,
 
                 CreatedByUserId = currentUser.Id,
 
@@ -429,7 +501,7 @@ public class DCRService : IDCRService
 
             await _context.SaveChangesAsync();
 
-            // 16. Create workflow instance.
+            // 17. Create workflow instance.
             var workflowInstance = new WorkFlowInstance
             {
                 DCRRequestId = dcrRequest.Id,
@@ -445,7 +517,7 @@ public class DCRService : IDCRService
 
             await _context.SaveChangesAsync();
 
-            // 17. Create workflow stages.
+            // 18. Create workflow stages.
             // First approval level starts InProgress.
             // All remaining levels wait as Pending.
 
@@ -471,15 +543,118 @@ public class DCRService : IDCRService
 
             await _context.SaveChangesAsync();
 
-            // 18. Commit the transaction.
+            // 19. Commit the transaction.
             await transaction.CommitAsync();
 
             return referenceNumber;
         }
         catch
         {
-            await transaction.RollbackAsync();
+            try
+            {
+                await transaction.RollbackAsync();
+            }
+            finally
+            {
+                // If the database operation fails, remove the uploaded file.
+                if (!string.IsNullOrWhiteSpace(savedAttachmentFullPath) &&
+                    File.Exists(savedAttachmentFullPath))
+                {
+                    File.Delete(savedAttachmentFullPath);
+                }
+            }
+
             throw;
+        }
+    }
+
+    private static void ValidateAttachmentContent(
+        byte[] fileBytes,
+        string extension)
+    {
+        if (fileBytes.Length < 8)
+        {
+            throw new InvalidOperationException(
+                "The uploaded attachment is empty or invalid.");
+        }
+
+        // PDF signature: %PDF-
+        byte[] pdfSignature =
+        {
+            0x25, 0x50, 0x44, 0x46, 0x2D
+        };
+
+        // Legacy Excel XLS signature: OLE Compound File.
+        byte[] xlsSignature =
+        {
+            0xD0, 0xCF, 0x11, 0xE0,
+            0xA1, 0xB1, 0x1A, 0xE1
+        };
+
+        // XLSX files are ZIP packages.
+        byte[] zipSignature =
+        {
+            0x50, 0x4B, 0x03, 0x04
+        };
+
+        if (extension == ".pdf")
+        {
+            if (!fileBytes.Take(pdfSignature.Length)
+                .SequenceEqual(pdfSignature))
+            {
+                throw new InvalidOperationException(
+                    "The uploaded file is not a valid PDF file.");
+            }
+
+            return;
+        }
+
+        if (extension == ".xls")
+        {
+            if (!fileBytes.Take(xlsSignature.Length)
+                .SequenceEqual(xlsSignature))
+            {
+                throw new InvalidOperationException(
+                    "The uploaded file is not a valid XLS Excel file.");
+            }
+
+            return;
+        }
+
+        if (extension == ".xlsx")
+        {
+            if (!fileBytes.Take(zipSignature.Length)
+                .SequenceEqual(zipSignature))
+            {
+                throw new InvalidOperationException(
+                    "The uploaded file is not a valid XLSX Excel file.");
+            }
+
+            try
+            {
+                using var memoryStream = new MemoryStream(fileBytes);
+
+                using var archive = new ZipArchive(
+                    memoryStream,
+                    ZipArchiveMode.Read);
+
+                bool hasContentTypes =
+                    archive.GetEntry("[Content_Types].xml") != null;
+
+                bool hasWorkbook =
+                    archive.GetEntry("xl/workbook.xml") != null;
+
+                if (!hasContentTypes || !hasWorkbook)
+                {
+                    throw new InvalidOperationException(
+                        "The uploaded file is not a valid XLSX workbook.");
+                }
+            }
+            catch (InvalidDataException)
+            {
+                throw new InvalidOperationException(
+                    "The uploaded XLSX file is corrupted or invalid.");
+            }
         }
     }
 }

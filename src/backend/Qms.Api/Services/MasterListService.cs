@@ -31,18 +31,19 @@ public class MasterListService
     }
 
     public async Task<List<QMSDepartmentDto>> GetQMSDepartmentsAsync()
-    {
-        return await _context.QMSDepartments
-            .AsNoTracking()
-            .OrderBy(d => d.DepartmentName)
-            .Select(d => new QMSDepartmentDto
-            {
-                DepartmentId = d.DepartmentId,
-                DepartmentCode = d.DepartmentCode,
-                DepartmentName = d.DepartmentName
-            })
-            .ToListAsync();
-    }
+{
+    return await _context.QMSDepartments
+        .AsNoTracking()
+        .OrderBy(d => d.DepartmentName)
+        .Select(d => new QMSDepartmentDto
+        {
+            DepartmentId = d.DepartmentId,
+            DepartmentCode = d.DepartmentCode,
+            DepartmentName = d.DepartmentName,
+            DepartmentHeadName = d.DepartmentHeadName
+        })
+        .ToListAsync();
+}
 
     // Get documents with optional Standard filtering.
     public async Task<PagedResultDto<MasterListDocumentDto>> GetDocumentsAsync(

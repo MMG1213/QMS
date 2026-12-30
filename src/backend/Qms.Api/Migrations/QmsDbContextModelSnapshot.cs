@@ -219,8 +219,9 @@ namespace Qms.Api.Migrations
                     b.Property<int?>("NewRevisionNumber")
                         .HasColumnType("int");
 
-                    b.Property<int?>("ProcessOwnerId")
-                        .HasColumnType("int");
+                    b.Property<string>("ProcessOwnerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("Reasonforchange")
                         .HasMaxLength(2000)
@@ -270,8 +271,6 @@ namespace Qms.Api.Migrations
                     b.HasIndex("DocumentId");
 
                     b.HasIndex("DocumentTypeId");
-
-                    b.HasIndex("ProcessOwnerId");
 
                     b.HasIndex("ReferenceNumber")
                         .IsUnique();
@@ -446,13 +445,8 @@ namespace Qms.Api.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Standard")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("StandardKey")
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasComputedColumnSql("ISNULL(CONVERT(nvarchar(100), [Standard]), N'')", true);
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -472,10 +466,9 @@ namespace Qms.Api.Migrations
 
                     b.HasIndex("DocumentTypeId");
 
-                    b.HasIndex("DocumentNo", "DocumentTypeId", "DepartmentId", "StandardKey")
+                    b.HasIndex("DocumentNo", "DocumentTypeId", "DepartmentId", "Standard")
                         .IsUnique()
-                        .HasDatabaseName("UX_Documents_DocumentNo_Type_Department_Standard")
-                        .HasFilter("[StandardKey] IS NOT NULL");
+                        .HasFilter("[Standard] IS NOT NULL");
 
                     b.ToTable("Documents");
                 });
@@ -1159,11 +1152,6 @@ namespace Qms.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Qms.Api.Models.AppUser", "ProcessOwner")
-                        .WithMany()
-                        .HasForeignKey("ProcessOwnerId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Department");
@@ -1171,8 +1159,6 @@ namespace Qms.Api.Migrations
                     b.Navigation("Document");
 
                     b.Navigation("DocumentType");
-
-                    b.Navigation("ProcessOwner");
                 });
 
             modelBuilder.Entity("Qms.Api.Models.DepartmentApprovalLevel", b =>

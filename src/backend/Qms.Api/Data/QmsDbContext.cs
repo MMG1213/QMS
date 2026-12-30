@@ -154,11 +154,8 @@ public class QmsDbContext : DbContext
          .OnDelete(DeleteBehavior.Restrict);
 
      // Process Owner
-     entity.HasOne(x => x.ProcessOwner)
-         .WithMany()
-         .HasForeignKey(x => x.ProcessOwnerId)
-         .OnDelete(DeleteBehavior.Restrict);
-
+     entity.Property(d => d.ProcessOwnerName)
+    .HasMaxLength(150);
      // Employee who created the DCR
      entity.HasOne(x => x.CreatedByUser)
          .WithMany()
@@ -504,19 +501,18 @@ public class QmsDbContext : DbContext
             .IsRequired();
             entity.Property(d => d.ObseleteDate).HasColumnType("date");
 
-            entity.Property<string>("StandardKey")
-                .HasComputedColumnSql(
-                    "ISNULL(CONVERT(nvarchar(100), [Standard]), N'')",
-                    stored: true)
-                .HasMaxLength(100);
+            entity.Property(d => d.Standard)
+    .HasMaxLength(450)
+    .IsRequired(false);
 
-            entity.HasIndex(
-                "DocumentNo",
-                "DocumentTypeId",
-                "DepartmentId",
-                "StandardKey")
-                .IsUnique()
-                .HasDatabaseName("UX_Documents_DocumentNo_Type_Department_Standard");
+            entity.HasIndex(d => new
+            {
+                d.DocumentNo,
+                d.DocumentTypeId,
+                d.DepartmentId,
+                d.Standard
+            })
+            .IsUnique();
         });
 
         modelBuilder.Entity<DocumentRevision>(entity =>

@@ -1,174 +1,499 @@
 
-<div class="pending-approvals">
+<div class="raise-dcr-container">
 
-    <div class="page-header">
-      <div>
-        <h2>Pending Approvals</h2>
-        <p>Review and process document change requests.</p>
-      </div>
-  
-      <span class="count-badge">
-        {{ pendingDCRs.length }} Pending
-      </span>
+  <!-- FORM TOOLBAR -->
+  <div class="form-toolbar">
+    <div>
+      <span class="eyebrow">FUJITEC QUALITY MANAGEMENT SYSTEM</span>
+      <h2>Pending Document Change Request</h2>
+      <p>Review the document change request and record your approval decision.</p>
     </div>
-  
-    <div *ngIf="successMessage" class="success-message">
-      {{ successMessage }}
-    </div>
-  
-    <div *ngIf="errorMessage" class="error-message">
-      {{ errorMessage }}
-    </div>
-  
-    <div *ngIf="isLoading" class="message">
-      Loading pending DCRs...
-    </div>
-  
-    <div
-      *ngIf="!isLoading && pendingDCRs.length === 0"
-      class="empty-message">
-      No pending DCRs found.
-    </div>
-  
-    <div
-      *ngFor="let dcr of pendingDCRs"
-      class="dcr-card">
-  
-      <div class="card-header">
-        <div>
-          <h3>{{ dcr.referenceNumber }}</h3>
-          <span class="request-date">
-            {{ dcr.requestDate }}
-          </span>
-        </div>
-  
-        <span class="stage-badge">
-          Stage {{ dcr.currentStageOrder }}
-        </span>
-      </div>
-  
-      <div class="details-grid">
-  
-        <div class="detail">
-          <label>Employee</label>
-          <p>{{ dcr.employeeName }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Department</label>
-          <p>{{ dcr.departmentName }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Request Type</label>
-          <p>{{ dcr.requestType }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Document Type</label>
-          <p>{{ dcr.documentTypeName }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Document Number</label>
-          <p>{{ dcr.documentNo || '-' }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Document Title</label>
-          <p>{{ dcr.documentTitle || '-' }}</p>
-        </div>
-  
-      </div>
-  
-      <div class="change-section">
-        <h4>Change Details</h4>
-  
-        <div class="detail">
-          <label>Description Before Change</label>
-          <p>{{ dcr.descriptionBeforechange || '-' }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Description After Change</label>
-          <p>{{ dcr.descriptionAfterchange || '-' }}</p>
-        </div>
-  
-        <div class="detail">
-          <label>Reason for Change</label>
-          <p>{{ dcr.reasonforchange || '-' }}</p>
-        </div>
-      </div>
-  
-      <div class="approval-info">
-        <span>
-          Approval Stage: {{ dcr.currentStageOrder }}
-        </span>
-  
-        <span>
-          Approval Type: {{ dcr.currentApprovalType }}
-        </span>
-      </div>
-  
-      <!-- Approval and rejection buttons -->
-      <div
-        class="action-buttons"
-        *ngIf="rejectingDcrId !== dcr.dcrRequestId">
-  
-        <button
-          type="button"
-          class="accept-btn"
-          [disabled]="isSubmitting"
-          (click)="acceptDCR(dcr)">
-          Accept
-        </button>
-  
-        <button
-          type="button"
-          class="reject-btn"
-          [disabled]="isSubmitting"
-          (click)="openRejectForm(dcr)">
-          Reject
-        </button>
-  
-      </div>
-  
-      <!-- Rejection reason form -->
-      <div
-        class="rejection-form"
-        *ngIf="rejectingDcrId === dcr.dcrRequestId">
-  
-        <label>Reason for Rejection *</label>
-  
-        <textarea
-          [(ngModel)]="rejectionComments"
-          placeholder="Enter the reason for rejecting this DCR..."
-          rows="4">
-        </textarea>
-  
-        <div class="action-buttons">
-  
-          <button
-            type="button"
-            class="reject-btn"
-            [disabled]="isSubmitting"
-            (click)="rejectDCR(dcr)">
-            Confirm Rejection
-          </button>
-  
-          <button
-            type="button"
-            class="cancel-btn"
-            [disabled]="isSubmitting"
-            (click)="cancelReject()">
-            Cancel
-          </button>
-  
-        </div>
-  
-      </div>
-  
-    </div>
-  
+
+    <button
+      type="button"
+      class="refresh-btn"
+      (click)="loadPendingDCRs()"
+      [disabled]="isLoading || isSubmitting">
+
+      <span [class.spinning]="isLoading">↻</span>
+      {{ isLoading ? 'Refreshing...' : 'Refresh' }}
+
+    </button>
   </div>
-  
+
+  <!-- SUCCESS MESSAGE -->
+  <div
+    class="alert success-alert"
+    *ngIf="successMessage"
+    role="status"
+    aria-live="polite">
+
+    <span class="alert-icon">✓</span>
+    <span>{{ successMessage }}</span>
+
+    <button
+      type="button"
+      class="alert-close"
+      aria-label="Dismiss success message"
+      (click)="successMessage = ''">
+      ×
+    </button>
+  </div>
+
+  <!-- ERROR MESSAGE -->
+  <div
+    class="alert error-alert"
+    *ngIf="errorMessage"
+    role="alert">
+
+    <span class="alert-icon">!</span>
+    <span>{{ errorMessage }}</span>
+
+    <button
+      type="button"
+      class="alert-close"
+      aria-label="Dismiss error message"
+      (click)="errorMessage = ''">
+      ×
+    </button>
+  </div>
+
+  <!-- LOADING -->
+  <div class="loading-panel" *ngIf="isLoading && pendingDCRs.length === 0">
+    <span class="loading-spinner"></span>
+    <span>Loading pending document change requests...</span>
+  </div>
+
+  <!-- EMPTY STATE -->
+  <div
+    class="empty-state"
+    *ngIf="!isLoading && pendingDCRs.length === 0 && !errorMessage">
+
+    <div class="empty-icon">📄</div>
+    <h3>No Pending DCRs</h3>
+    <p>There are currently no document change requests waiting for your approval.</p>
+
+    <button
+      type="button"
+      class="refresh-btn"
+      (click)="loadPendingDCRs()">
+      Refresh List
+    </button>
+  </div>
+
+  <!-- PENDING DCR LIST -->
+  <div
+    *ngFor="let dcr of pendingDCRs"
+    class="dcr-approval-wrapper">
+
+    <div class="document-sheet">
+
+      <!-- DOCUMENT HEADER -->
+      <div class="document-header">
+
+        <img
+          class="fujitec-logo"
+          src="/assets/fujitec-logo.png"
+          alt="Fujitec Logo">
+
+        <div class="document-title">
+          DOCUMENT CHANGE REQUEST
+        </div>
+
+      </div>
+
+      <!-- RECIPIENT -->
+      <div class="recipient-row">
+        <strong>To:</strong>
+        <span>Quality Manager,</span>
+      </div>
+
+      <!-- DCR DETAILS TABLE -->
+      <table class="dcr-table">
+        <tbody>
+
+          <!-- REFERENCE NUMBER AND REQUEST DATE -->
+          <tr>
+            <th>DCR Reference Number</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.referenceNumber || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+
+            <th>Date of Request</th>
+            <td>
+              <input
+                type="date"
+                [value]="dcr.requestDate || ''"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- DEPARTMENT AND STANDARD -->
+          <tr>
+            <th>Department</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.departmentName || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+
+            <th>Standard</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.standard || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- DCR PURPOSE AND DOCUMENT TYPE -->
+          <tr>
+            <th>DCR Purpose</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.requestType || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+
+            <th>Document Type</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.documentTypeName || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- DOCUMENT TITLE -->
+          <tr>
+            <th>Document Title</th>
+            <td colspan="3">
+              <input
+                type="text"
+                [value]="dcr.documentTitle || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- DOCUMENT NUMBER AND CURRENT REVISION -->
+          <tr>
+            <th>Document No</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.documentNo || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+
+            <th>Current Revision</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.currentRevisionNumber != null
+                  ? (dcr.currentRevisionNumber | number:'3.0-0')
+                  : '-'"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- EFFECTIVE DATE AND NEW REVISION -->
+          <tr>
+            <th>Effective Date of Implementation</th>
+            <td>
+
+              <!-- Department approval: display saved value -->
+              <input
+                *ngIf="!isQmsFinal(dcr)"
+                type="date"
+                [value]="dcr.effectiveDateofImplementation || ''"
+                readonly
+                class="readonly-field">
+
+              <!-- QMS Final approval: enter effective date -->
+              <div *ngIf="isQmsFinal(dcr)">
+
+                <input
+                  type="date"
+                  [(ngModel)]="dcr.effectiveDateInput"
+                  [name]="'effectiveDate_' + dcr.dcrRequestId"
+                  [disabled]="isSubmitting"
+                  required>
+
+                <small class="required">
+                  Required for final approval.
+                </small>
+
+              </div>
+
+            </td>
+
+            <th>New Revision Number</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.newRevisionNumber != null
+                  ? (dcr.newRevisionNumber | number:'3.0-0')
+                  : '-'"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- PROCESS OWNER AND APPROVAL DATE -->
+          <tr>
+            <th>Process Owner</th>
+            <td>
+              <input
+                type="text"
+                [value]="dcr.processOwnerName || '-'"
+                readonly
+                class="readonly-field">
+            </td>
+
+            <th>Approval Date</th>
+            <td>
+              <input
+                type="date"
+                [value]="dcr.approvalDate || ''"
+                readonly
+                class="readonly-field">
+            </td>
+          </tr>
+
+          <!-- DESCRIPTION BEFORE CHANGES -->
+          <tr>
+            <th colspan="4" class="section-heading">
+              Description Before Changes
+            </th>
+          </tr>
+
+          <tr>
+            <td colspan="4" class="large-cell">
+              <textarea
+                [value]="dcr.descriptionBeforechange || '-'"
+                rows="4"
+                readonly
+                class="readonly-field"></textarea>
+            </td>
+          </tr>
+
+          <!-- DESCRIPTION AFTER CHANGES -->
+          <tr>
+            <th colspan="4" class="section-heading">
+              Description After Changes
+            </th>
+          </tr>
+
+          <tr>
+            <td colspan="4" class="large-cell">
+              <textarea
+                [value]="dcr.descriptionAfterchange || '-'"
+                rows="4"
+                readonly
+                class="readonly-field"></textarea>
+            </td>
+          </tr>
+
+          <!-- REASON FOR CHANGES -->
+          <tr>
+            <th>Reason for Changes</th>
+            <td colspan="3" class="large-cell">
+              <textarea
+                [value]="dcr.reasonforchange || '-'"
+                rows="3"
+                readonly
+                class="readonly-field"></textarea>
+            </td>
+          </tr>
+
+          <!-- ATTACHMENT -->
+          <tr>
+            <th>PDF / Excel File Attachment</th>
+            <td colspan="3">
+
+              <div
+                *ngIf="dcr.hasAttachment"
+                class="attachment-section">
+
+                <div class="attachment-file">
+                  <span class="attachment-icon">📎</span>
+
+                  <span class="attachment-name">
+                    {{ dcr.attachmentFileName || 'DCR Attachment' }}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  class="attachment-btn"
+                  [disabled]="attachmentLoadingId === dcr.dcrRequestId"
+                  (click)="openAttachment(dcr)">
+
+                  {{
+                    attachmentLoadingId === dcr.dcrRequestId
+                      ? 'Opening attachment...'
+                      : 'View / Download'
+                  }}
+
+                </button>
+
+              </div>
+
+              <small *ngIf="!dcr.hasAttachment">
+                No attachment uploaded.
+              </small>
+
+            </td>
+          </tr>
+
+          <!-- APPROVAL DECISION -->
+          <tr>
+            <th>Decision of Approval Authority</th>
+
+            <td>
+              <button
+                type="button"
+                class="decision-btn accept-decision"
+                [class.is-loading]="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'"
+                [disabled]="isSubmitting"
+                (click)="acceptDCR(dcr)">
+
+                <span
+                  *ngIf="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'"
+                  class="button-spinner">
+                </span>
+
+                {{
+                  isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'
+                    ? 'Submitting...'
+                    : 'Accept'
+                }}
+
+              </button>
+            </td>
+
+            <td colspan="2">
+              <button
+                type="button"
+                class="decision-btn reject-decision"
+                [disabled]="isSubmitting"
+                (click)="openRejectForm(dcr)">
+                Reject
+              </button>
+            </td>
+          </tr>
+
+          <!-- REJECTION REASON -->
+          <tr *ngIf="rejectingDcrId === dcr.dcrRequestId">
+            <th>
+              If Rejected (Reason)
+              <span class="required">*</span>
+            </th>
+
+            <td colspan="3">
+
+              <textarea
+                [(ngModel)]="rejectionComments"
+                [name]="'rejectionComments_' + dcr.dcrRequestId"
+                rows="3"
+                maxlength="1000"
+                placeholder="Enter the reason for rejecting this DCR..."
+                [disabled]="isSubmitting"></textarea>
+
+              <small>
+                Please provide a reason before confirming rejection.
+              </small>
+
+              <div class="rejection-actions">
+
+                <button
+                  type="button"
+                  class="btn-reject-confirm"
+                  [disabled]="isSubmitting"
+                  (click)="rejectDCR(dcr)">
+
+                  <span
+                    *ngIf="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Rejected'"
+                    class="button-spinner">
+                  </span>
+
+                  {{
+                    isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Rejected'
+                      ? 'Submitting...'
+                      : 'Confirm Rejection'
+                  }}
+
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-cancel"
+                  [disabled]="isSubmitting"
+                  (click)="cancelReject()">
+                  Cancel
+                </button>
+
+              </div>
+
+            </td>
+          </tr>
+
+        </tbody>
+      </table>
+
+      <!-- DOCUMENT FOOTER -->
+      <div class="form-footer">
+        <span>Fujitec Quality Management System</span>
+        <span>{{ dcr.referenceNumber }}</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- EFFECTIVE DATE VALIDATION POPUP -->
+  <div
+    class="popup-overlay"
+    *ngIf="showEffectiveDatePopup">
+
+    <div
+      class="validation-popup"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="validation-title">
+
+      <div class="popup-warning-icon">!</div>
+
+      <h3 id="validation-title">
+        Effective Date Required
+      </h3>
+
+      <p>
+        Please select the Effective Date of Implementation
+        before approving this DCR.
+      </p>
+
+      <button
+        type="button"
+        class="popup-ok-btn"
+        (click)="closeEffectiveDatePopup()">
+        OK
+      </button>
+
+    </div>
+  </div>
+
+</div>

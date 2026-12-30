@@ -12,12 +12,25 @@ public class DCRPendingDto
     public string RequestType { get; set; } = string.Empty;
     public string DocumentTypeName { get; set; } = string.Empty;
 
+    public string Standard { get; set; } = string.Empty;
+
     public string? DocumentNo { get; set; }
     public string? DocumentTitle { get; set; }
+
+    public int? CurrentRevisionNumber { get; set; }
+    public int? NewRevisionNumber { get; set; }
+
+    public DateOnly? EffectiveDateofImplementation { get; set; }
+    public string? ProcessOwnerName { get; set; }
+    public DateOnly? ApprovalDate { get; set; }
 
     public string? DescriptionBeforechange { get; set; }
     public string? DescriptionAfterchange { get; set; }
     public string? Reasonforchange { get; set; }
+
+    // Attachment details
+    public bool HasAttachment { get; set; }
+    public string? AttachmentFileName { get; set; }
 
     public int CurrentStageOrder { get; set; }
     public string CurrentApprovalType { get; set; } = string.Empty;

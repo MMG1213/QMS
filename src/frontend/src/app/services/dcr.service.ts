@@ -13,6 +13,7 @@ export interface DCRCreateRequest {
   documentTitle?: string | null;
   documentNo?: string | null;
 
+  // Revision numbers are stored as integers in the database.
   currentRevisionNumber?: number | null;
   newRevisionNumber?: number | null;
 
@@ -43,22 +44,45 @@ export interface DCRApprovalHistory {
 }
 
 // Individual pending DCR
+// Properties match the backend DCRPendingDto.
 export interface DCRPending {
   dcrRequestId: number;
   referenceNumber: string;
   requestDate: string;
+
   employeeName: string;
   departmentName: string;
+
   requestType: string;
   documentTypeName: string;
+  standard: string;
+
   documentNo?: string | null;
   documentTitle?: string | null;
+
+  // Revision numbers are received as integers.
+  // Angular HTML will display them in three-digit format.
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+
+  effectiveDateofImplementation?: string | null;
+  processOwnerName?: string | null;
+  approvalDate?: string | null;
+
   descriptionBeforechange?: string | null;
   descriptionAfterchange?: string | null;
   reasonforchange?: string | null;
+
+  hasAttachment: boolean;
+  attachmentFileName?: string | null;
+
   currentStageOrder: number;
   currentApprovalType: string;
+
   approvalHistory: DCRApprovalHistory[];
+
+  // Frontend-only value for the QMSFinal date picker.
+  effectiveDateInput?: string;
 }
 
 // Response returned by GET /api/DCRPending
@@ -110,6 +134,7 @@ export interface DCRCreatorResponse {
 export interface DCRApprovalRequest {
   action: 'Approved' | 'Rejected';
   comments?: string | null;
+  effectiveDateofImplementation?: string | null;
 }
 
 // Response returned after approval/rejection
@@ -164,6 +189,7 @@ export class DcrService {
 
   // Create a new Document Change Request
   // FormData supports normal fields and file upload.
+  // Create a new Document Change Request.
   createDCR(
     request: DCRCreateRequest
   ): Observable<DCRCreateResponse> {
@@ -272,6 +298,20 @@ export class DcrService {
     return this.http.post<DCRApprovalResponse>(
       `${this.apiUrl}/DCRApproval/${dcrRequestId}`,
       request
+    );
+  }
+
+  // Securely retrieve the attachment as a Blob.
+  // HttpClient allows the existing authentication interceptor
+  // to attach the JWT authorization header.
+  getDCRAttachment(
+    dcrRequestId: number
+  ): Observable<Blob> {
+    return this.http.get(
+      `${this.apiUrl}/DCRPending/${dcrRequestId}/attachment`,
+      {
+        responseType: 'blob'
+      }
     );
   }
 }
