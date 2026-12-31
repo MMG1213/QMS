@@ -4,12 +4,21 @@ import {
   OnInit,
   ChangeDetectorRef,
   ChangeDetectionStrategy,
+  DestroyRef,
   inject
 } from '@angular/core';
 
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterOutlet } from '@angular/router';
+import {
+  Router,
+  RouterOutlet,
+  NavigationEnd
+} from '@angular/router';
+
+import { filter } from 'rxjs/operators';
 
 import {
   MasterListService,
@@ -85,6 +94,7 @@ export class MasterListComponent implements OnInit {
 
   private readonly SigninService = inject(SigninService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly masterDataService = inject(MasterDataService);
   private readonly approvalMatrixService = inject(DocumentApprovalMatrixService);
 
@@ -949,9 +959,62 @@ export class MasterListComponent implements OnInit {
   // --------------------------------------------------
 
   ngOnInit(): void {
+    // Keep the shell's visible tab synchronized with the current child route.
+    // This is important because Angular can reuse MasterListComponent while
+    // navigating between /qms, /qms/dcr and /qms/admin/... routes.
+    this.syncActiveTabWithRoute();
+
+    this.router.events
+      .pipe(
+        filter(
+          (event): event is NavigationEnd =>
+            event instanceof NavigationEnd
+        ),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.syncActiveTabWithRoute();
+      });
+
     this.loadFilters();
     this.loadDocuments();
     this.loadApprovalMatrixDocumentTypes();
+  }
+
+  /**
+   * The master-list template displays its dashboard when activeTab is
+   * 'MasterList'; otherwise it displays the child route through router-outlet.
+   * Keep that state aligned with the URL so returning from DCR/admin pages
+   * restores the dashboard without requiring a browser refresh.
+   */
+  private syncActiveTabWithRoute(): void {
+    const url = this.router.url.split('?')[0].split('#')[0];
+
+    if (
+      url === '/qms' ||
+      url === '/qms/' ||
+      url === '/qms/master-list'
+    ) {
+      this.activeTab = 'MasterList';
+      return;
+    }
+
+    if (url === '/qms/dcr' || url.startsWith('/qms/dcr/')) {
+      this.activeTab = 'DCR';
+      return;
+    }
+
+    if (url.startsWith('/qms/admin/')) {
+      // Admin pages are rendered in the parent router-outlet, not as a
+      // dashboard tab. This value deliberately selects the outlet branch.
+      this.activeTab = 'Route';
+      return;
+    }
+
+    // Any other child route should render through the router-outlet.
+    if (url.startsWith('/qms/')) {
+      this.activeTab = 'Route';
+    }
   }
 
   // --------------------------------------------------
@@ -1902,24 +1965,24 @@ export class MasterListComponent implements OnInit {
   // --------------------------------------------------
 
   selectTab(tab: string): void {
-
     this.profileMenuOpen = false;
 
     switch (tab) {
-
       case 'MasterList':
-        this.activeTab = 'MasterList';
-        void this.router.navigate(['/qms/master-list']);
+        // /qms is the parent shell route. Its dashboard is rendered by this
+        // component when activeTab is MasterList.
+        void this.router.navigate(['/qms']);
         break;
 
       case 'DCR':
-        this.activeTab = 'DCR';
         void this.router.navigate(['/qms/dcr']);
         break;
 
       case 'Internal Audit':
       case 'QPI':
       case 'MRM':
+        // These sections are currently dashboard placeholders, not child
+        // routes. Keep their existing in-component behavior.
         this.activeTab = tab;
         break;
     }
@@ -2369,6 +2432,7 @@ export class MasterListComponent implements OnInit {
 
   openProfile(): void {
     this.closeProfileMenu();
+    void this.router.navigate(['/qms/profile']);
   }
 
   // --------------------------------------------------

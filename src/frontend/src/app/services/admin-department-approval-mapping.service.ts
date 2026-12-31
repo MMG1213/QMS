@@ -60,6 +60,13 @@ export interface ApprovalMappingEmployeeDto {
   departmentId: number | null;
 }
 
+export interface UpdateApprovalMappingResponse {
+  success: boolean;
+  message: string;
+  mappingId: number;
+  isActive: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DepartmentApprovalMappingService {
 
@@ -103,10 +110,20 @@ export class DepartmentApprovalMappingService {
   updateMapping(
     id: number,
     request: UpdateDepartmentApprovalMappingDto
-  ): Observable<DepartmentApprovalMappingDto> {
-    return this.http.put<DepartmentApprovalMappingDto>(
+  ): Observable<UpdateApprovalMappingResponse> {
+    return this.http.put<UpdateApprovalMappingResponse>(
       `${this.apiUrl}/${id}`,
       request
+    );
+  }
+
+  setMappingStatus(
+    id: number,
+    isActive: boolean
+  ): Observable<UpdateApprovalMappingResponse> {
+    return this.http.patch<UpdateApprovalMappingResponse>(
+      `${this.apiUrl}/${id}/status`,
+      { isActive }
     );
   }
 

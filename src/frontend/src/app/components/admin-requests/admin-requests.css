@@ -1282,3 +1282,184 @@ tbody tr:hover {
 .wizard-progress .wizard-step small { font-size: 12px; font-weight: 650; }
 .field-error { color: #b42318; font-size: 11px; }
 .compact-state { min-height: 70px; }
+
+
+/* Active Department Head conflict popup */
+.department-head-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(16 24 40 / 55%);
+  backdrop-filter: blur(3px);
+}
+
+.department-head-modal {
+  width: 100%;
+  max-width: 480px;
+  padding: 30px;
+  border: 1px solid #e4e7ec;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgb(16 24 40 / 20%);
+  animation: department-head-modal-enter 0.2s ease-out;
+}
+
+.department-head-modal-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: #fff0f1;
+  color: #c8102e;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.department-head-modal h2 {
+  margin: 0 0 12px;
+  color: #202532;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.department-head-modal-message {
+  margin: 0 0 20px;
+  color: #596171;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.existing-head-details {
+  display: grid;
+  gap: 13px;
+  padding: 17px;
+  border: 1px solid #e7e8ec;
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
+.existing-head-details div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.existing-head-details span {
+  color: #7a8190;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.existing-head-details strong {
+  color: #252a35;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.department-head-modal-note {
+  margin: 17px 0 0;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.department-head-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+@keyframes department-head-modal-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 520px) {
+  .department-head-modal { padding: 22px; }
+  .department-head-modal h2 { font-size: 18px; }
+}
+
+/* Manual Department Head Name */
+
+.department-head-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 280px;
+  flex-wrap: wrap;
+}
+
+.department-head-edit input {
+  min-width: 160px;
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  outline: none;
+  font-size: 14px;
+}
+
+.department-head-edit input:focus {
+  border-color: #c8102e;
+  box-shadow: 0 0 0 2px rgba(200, 16, 46, 0.1);
+}
+
+.department-head-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+}
+
+.department-head-display span {
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+
+.department-head-edit button,
+.department-head-display button {
+  white-space: nowrap;
+}
+
+/* Manage Departments - Inline Create Form */
+.create-inline-form {
+  display: grid;
+  grid-template-columns: 1.5fr 1.1fr 1.1fr auto;
+  align-items: end;
+  gap: 16px;
+  width: 100%;
+}
+
+.create-inline-form .form-field {
+  min-width: 0;
+  margin: 0;
+}
+
+/* Compact top-right toast notifications. */
+.app-toast {
+  position: fixed; top: 18px; right: 22px; z-index: 2000;
+  display: flex; align-items: center; gap: 11px;
+  width: min(420px, calc(100vw - 32px)); min-height: 54px;
+  padding: 12px 14px; border: 1px solid #d8e4dc; border-radius: 10px;
+  background: #fff; color: #25312a;
+  box-shadow: 0 8px 28px rgba(20, 30, 24, .16);
+  animation: toast-enter 180ms ease-out;
+}
+.app-toast-success .app-toast-icon { background: #e8f7ed; color: #168044; }
+.app-toast-error { border-color: #f0d1d3; }
+.app-toast-error .app-toast-icon { background: #fff0f1; color: #bd1e2d; }
+.app-toast-icon { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; }
+.app-toast-message { flex: 1; font-size: 13px; font-weight: 600; line-height: 1.45; }
+.app-toast-close { flex: 0 0 26px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #69736d; font-size: 21px; line-height: 1; cursor: pointer; }
+.app-toast-close:hover { background: #f1f3f2; }
+@keyframes toast-enter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) { .app-toast { top: 10px; right: 10px; } }

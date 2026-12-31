@@ -20,12 +20,19 @@ public class DepartmentApprovalMappingService
     // GET ALL CONFIGURATIONS
     public async Task<List<DepartmentApprovalMappingDto>> GetAllAsync()
     {
+        // The admin screen shows only the latest configuration for each department.
+        // Older versions remain stored for audit/history and are not deleted.
         var mappings = await GetMappingQuery()
             .OrderBy(x => x.DepartmentId)
             .ThenByDescending(x => x.ConfigVersion)
             .ToListAsync();
 
-        return mappings.Select(MapToDto).ToList();
+        return mappings
+            .GroupBy(x => x.DepartmentId)
+            .Select(group => group.OrderByDescending(x => x.ConfigVersion).First())
+            .OrderBy(x => x.QMSDepartment?.DepartmentName)
+            .Select(MapToDto)
+            .ToList();
     }
 
     // GET CONFIGURATION BY ID
@@ -125,17 +132,15 @@ public class DepartmentApprovalMappingService
                     "Invalid or inactive department.", null, null);
             }
 
-            // Check whether an active configuration already exists.
-            var activeMappingExists =
-                await _context.DepartmentApprovalMappings
-                    .AnyAsync(x =>
-                        x.DepartmentId == dto.DepartmentId &&
-                        x.IsActive);
+            // A department receives version 1 only once. Existing departments
+            // must use Edit (new version) or Activate (same version).
+            var mappingExists = await _context.DepartmentApprovalMappings
+                .AnyAsync(x => x.DepartmentId == dto.DepartmentId);
 
-            if (activeMappingExists)
+            if (mappingExists)
             {
                 return (false,
-                    "An active mapping already exists for this department.",
+                    "An approval mapping already exists for this department. Use Edit or Activate on its current mapping.",
                     null, null);
             }
 
@@ -180,7 +185,7 @@ public class DepartmentApprovalMappingService
                 .ToList();
 
             // Create approval levels in configured order.
-            mapping.ApprovalLevels = dto.ApprovalLevels
+            mapping.ApprovalLevels = (dto.ApprovalLevels ?? new List<CreateApprovalLevelDto>())
                 .OrderBy(x => x.LevelNumber)
                 .Select(level => new DepartmentApprovalLevel
                 {
@@ -212,127 +217,150 @@ public class DepartmentApprovalMappingService
         }
     }
 
-    // UPDATE CONFIGURATION BY CREATING A NEW VERSION
+    // EDIT THE CURRENT CONFIGURATION BY CREATING A NEW VERSION.
+    // The new version retains the current active/inactive status.
     public async Task<(bool Success, string Message)> UpdateAsync(
         int id,
         UpdateDepartmentApprovalMappingDto dto,
         string createdByEmployeeId)
     {
         if (string.IsNullOrWhiteSpace(createdByEmployeeId))
-        {
             return (false, "Logged-in Employee ID is missing.");
-        }
 
-        await using var transaction =
-            await _context.Database.BeginTransactionAsync(
-                System.Data.IsolationLevel.Serializable);
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable);
 
         try
         {
-            // Only an active QMS Admin can update configurations.
-            var isAdmin = await IsActiveQmsAdminAsync(
-                createdByEmployeeId);
-
-            if (!isAdmin)
-            {
-                return (false,
-                    "Only an active QMS Admin can update workflow configurations.");
-            }
+            if (!await IsActiveQmsAdminAsync(createdByEmployeeId))
+                return (false, "Only an active QMS Admin can update workflow configurations.");
 
             var mapping = await _context.DepartmentApprovalMappings
+                .Include(x => x.DCRCreators)
+                .Include(x => x.ApprovalLevels)
+                .Include(x => x.QMSDepartment)
                 .FirstOrDefaultAsync(x => x.Id == id);
 
             if (mapping == null)
-            {
-                return (false,
-                    "Department approval mapping not found.");
-            }
+                return (false, "Department approval mapping not found.");
 
-            if (!mapping.IsActive)
-            {
-                return (false,
-                    "Historical configurations cannot be edited. Edit the active configuration instead.");
-            }
+            if (mapping.QMSDepartment == null || !mapping.QMSDepartment.IsActive)
+                return (false, "This department is inactive. Activate the department before editing its mapping.");
 
-            var now = DateTime.UtcNow;
-
-            // CASE 1: DEACTIVATE CURRENT CONFIGURATION
-            if (!dto.IsActive)
-            {
-                mapping.IsActive = false;
-                mapping.UpdatedAtUtc = now;
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return (true,
-                    "Department approval mapping deactivated successfully.");
-            }
-
-            // CASE 2: CREATE A NEW CONFIGURATION VERSION
             var validationMessage = await ValidateConfigurationAsync(
                 mapping.DepartmentId,
                 dto.CreatorEmployeeIds,
-                dto.ApprovalLevels);
+                dto.ApprovalLevels ?? new List<CreateApprovalLevelDto>());
 
             if (validationMessage != null)
-            {
                 return (false, validationMessage);
+
+            var latestVersion = await _context.DepartmentApprovalMappings
+                .Where(x => x.DepartmentId == mapping.DepartmentId)
+                .Select(x => (int?)x.ConfigVersion)
+                .MaxAsync() ?? mapping.ConfigVersion;
+
+            var now = DateTime.UtcNow;
+            var wasActive = mapping.IsActive;
+
+            // Enforce a single active configuration per department, even if older
+            // data contains an active historical version from previous behaviour.
+            var activeVersions = await _context.DepartmentApprovalMappings
+                .Where(x => x.DepartmentId == mapping.DepartmentId && x.IsActive)
+                .ToListAsync();
+            foreach (var activeVersion in activeVersions)
+            {
+                activeVersion.IsActive = false;
+                activeVersion.UpdatedAtUtc = now;
             }
 
-            var latestVersion =
-                await _context.DepartmentApprovalMappings
-                    .Where(x => x.DepartmentId == mapping.DepartmentId)
-                    .Select(x => (int?)x.ConfigVersion)
-                    .MaxAsync() ?? 0;
-
-            // Deactivate previous version.
-            mapping.IsActive = false;
-            mapping.UpdatedAtUtc = now;
-
-            await _context.SaveChangesAsync();
-
-            // Create new configuration version.
             var newMapping = new DepartmentApprovalMapping
             {
                 DepartmentId = mapping.DepartmentId,
                 ConfigVersion = latestVersion + 1,
-                IsActive = true,
+                IsActive = wasActive,
                 CreatedByEmployeeId = createdByEmployeeId,
-                CreatedAtUtc = now
-            };
-
-            // Create new DCR creator records.
-            newMapping.DCRCreators = dto.CreatorEmployeeIds
-                .Distinct()
-                .Select(employeeId => new DepartmentDCRCreator
+                CreatedAtUtc = now,
+                DCRCreators = dto.CreatorEmployeeIds.Distinct().Select(employeeId => new DepartmentDCRCreator
                 {
                     CreatorEmployeeId = employeeId,
                     CreatedAtUtc = now
-                })
-                .ToList();
-
-            // Create new approval-level records.
-            newMapping.ApprovalLevels = dto.ApprovalLevels
-                .OrderBy(x => x.LevelNumber)
-                .Select(level => new DepartmentApprovalLevel
-                {
-                    LevelNumber = level.LevelNumber,
-                    ApprovalType = level.ApprovalType,
-                    ApproverEmployeeId = level.ApproverEmployeeId,
-                    IsActive = level.IsActive,
-                    CreatedAtUtc = now
-                })
-                .ToList();
+                }).ToList(),
+                ApprovalLevels = (dto.ApprovalLevels ?? new List<CreateApprovalLevelDto>())
+                    .OrderBy(level => level.LevelNumber)
+                    .Select(level => new DepartmentApprovalLevel
+                    {
+                        LevelNumber = level.LevelNumber,
+                        ApprovalType = level.ApprovalType,
+                        ApproverEmployeeId = level.ApproverEmployeeId,
+                        RedirectedApproverEmployeeId = level.RedirectedApproverEmployeeId,
+                        IsActive = level.IsActive,
+                        CreatedAtUtc = now
+                    }).ToList()
+            };
 
             _context.DepartmentApprovalMappings.Add(newMapping);
-
             await _context.SaveChangesAsync();
-
             await transaction.CommitAsync();
 
-            return (true,
-                $"New workflow configuration version {newMapping.ConfigVersion} created successfully.");
+            return (true, $"Department approval mapping updated to version {newMapping.ConfigVersion}.");
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    // Activate/deactivate the exact selected version. Status changes never create versions.
+    public async Task<(bool Success, string Message)> SetStatusAsync(
+        int id, bool isActive, string createdByEmployeeId)
+    {
+        if (string.IsNullOrWhiteSpace(createdByEmployeeId))
+            return (false, "Logged-in Employee ID is missing.");
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable);
+
+        try
+        {
+            if (!await IsActiveQmsAdminAsync(createdByEmployeeId))
+                return (false, "Only an active QMS Admin can change workflow status.");
+
+            var mapping = await _context.DepartmentApprovalMappings
+                .Include(x => x.QMSDepartment)
+                .FirstOrDefaultAsync(x => x.Id == id);
+
+            if (mapping == null)
+                return (false, "Department approval mapping not found.");
+
+            if (isActive && (mapping.QMSDepartment == null || !mapping.QMSDepartment.IsActive))
+                return (false, "An inactive department's approval mapping cannot be activated.");
+
+            if (mapping.IsActive == isActive)
+                return (true, $"Department approval mapping is already {(isActive ? "active" : "inactive")}.");
+
+            if (isActive)
+            {
+                var otherActiveMappings = await _context.DepartmentApprovalMappings
+                    .Where(x => x.DepartmentId == mapping.DepartmentId && x.IsActive && x.Id != mapping.Id)
+                    .ToListAsync();
+
+                foreach (var other in otherActiveMappings)
+                {
+                    other.IsActive = false;
+                    other.UpdatedAtUtc = DateTime.UtcNow;
+                }
+            }
+
+            mapping.IsActive = isActive;
+            mapping.UpdatedAtUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return (true, isActive
+                ? $"Version {mapping.ConfigVersion} activated successfully."
+                : $"Version {mapping.ConfigVersion} deactivated successfully.");
         }
         catch
         {
@@ -403,11 +431,7 @@ public class DepartmentApprovalMappingService
             return "At least one DCR creator must be selected.";
         }
 
-        if (approvalLevels == null ||
-            approvalLevels.Count == 0)
-        {
-            return "At least one approval level must be configured.";
-        }
+        approvalLevels ??= new List<CreateApprovalLevelDto>();
 
         if (creatorEmployeeIds.Any(string.IsNullOrWhiteSpace))
         {
@@ -453,6 +477,11 @@ public class DepartmentApprovalMappingService
 
         var validTypes = new[] { "Department", "QMSFinal" };
 
+        if (approvalLevels.Count(x => x.ApprovalType == "QMSFinal") != 1)
+        {
+            return "Exactly one QMS Final approver must be configured. Department approval levels are optional.";
+        }
+
         if (approvalLevels.Any(x =>
             string.IsNullOrWhiteSpace(x.ApprovalType) ||
             !validTypes.Contains(x.ApprovalType)))
@@ -482,6 +511,22 @@ public class DepartmentApprovalMappingService
         if (approvers.Count != approverIds.Count)
         {
             return "One or more approvers are invalid or inactive.";
+        }
+
+        // QMSFinal is reserved for an active QMS Admin and must be the
+        // final stage in every department's approval matrix.
+        var finalLevel = approvalLevels.Single(x => x.ApprovalType == "QMSFinal");
+        if (finalLevel.LevelNumber != approvalLevels.Max(x => x.LevelNumber))
+        {
+            return "QMS Admin final approval must be the last approval level.";
+        }
+
+        var finalApprover = approvers.FirstOrDefault(x =>
+            x.EmployeeId == finalLevel.ApproverEmployeeId);
+        if (finalApprover == null ||
+            !string.Equals(finalApprover.Role, QmsRole.QmsAdmin, StringComparison.OrdinalIgnoreCase))
+        {
+            return "The QMSFinal approver must be an active user with the QMS Admin role.";
         }
 
         return null;

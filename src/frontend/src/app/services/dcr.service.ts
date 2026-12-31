@@ -1,4 +1,3 @@
-
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -71,10 +70,54 @@ export interface DCRPendingResponse {
   data: DCRPending[];
 }
 
+// One approval stage in the creator's complete DCR workflow.
+export interface DCRCreatorApprovalStage {
+  stageOrder: number;
+  approvalType: string;
+  approverName: string;
+  status: string;
+  actionAt: string | null;
+  action: string | null;
+  comments: string | null;
+}
+
+// One DCR raised by the currently logged-in creator.
+export interface DCRCreatorRequest {
+  dcrRequestId: number;
+  referenceNumber: string;
+  requestDate: string;
+  requestType: string;
+  standard: string;
+  documentTypeName: string;
+  documentNo: string | null;
+  documentTitle: string | null;
+  departmentName: string;
+  creatorName?: string | null;
+  rejectionReason?: string | null;
+  approvalMatrixVersion?: number | null;
+  currentApproverName?: string | null;
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+  processOwnerName?: string | null;
+  descriptionBeforechange?: string | null;
+  descriptionAfterchange?: string | null;
+  reasonforchange?: string | null;
+  effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
+  overallStatus: string;
+  currentStageOrder: number | null;
+  currentApprovalType: string | null;
+  totalApprovalLevels: number;
+  completedApprovalLevels: number;
+  createdAt: string;
+  approvalStages: DCRCreatorApprovalStage[];
+}
+
+// Response returned by GET /api/DCR/MyRequests
 export interface DCRCreatorResponse {
   success: boolean;
   count: number;
-  data: DCRPending[];
+  data: DCRCreatorRequest[];
 }
 
 export interface DCRApprovalRequest {
@@ -112,6 +155,53 @@ export interface DCRApprovalResponse {
   message: string;
 }
 
+export interface DCRCreatorApprovalStage {
+  stageOrder: number;
+  approvalType: string;
+  approverName: string;
+  status: string;
+  actionAt: string | null;
+  action: string | null;
+  comments: string | null;
+}
+
+export interface DCRCreatorRequest {
+  dcrRequestId: number;
+  referenceNumber: string;
+  requestDate: string;
+  requestType: string;
+  standard: string;
+  documentTypeName: string;
+  documentNo: string | null;
+  documentTitle: string | null;
+  departmentName: string;
+  creatorName?: string | null;
+  rejectionReason?: string | null;
+  approvalMatrixVersion?: number | null;
+  currentApproverName?: string | null;
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+  processOwnerName?: string | null;
+  descriptionBeforechange?: string | null;
+  descriptionAfterchange?: string | null;
+  reasonforchange?: string | null;
+  effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
+  overallStatus: string;
+  currentStageOrder: number | null;
+  currentApprovalType: string | null;
+  totalApprovalLevels: number;
+  completedApprovalLevels: number;
+  createdAt: string;
+  approvalStages: DCRCreatorApprovalStage[];
+}
+
+export interface DCRCreatorResponse {
+  success: boolean;
+  count: number;
+  data: DCRCreatorRequest[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -121,6 +211,9 @@ export class DcrService {
 
   constructor(private http: HttpClient) {}
 
+  // Create a new Document Change Request
+  // FormData supports normal fields and file upload.
+  // Create a new Document Change Request.
   createDCR(
     request: DCRCreateRequest
   ): Observable<DCRCreateResponse> {

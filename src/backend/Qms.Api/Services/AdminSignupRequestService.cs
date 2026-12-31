@@ -110,15 +110,43 @@ public class AdminSignupRequestService : IAdminSignupRequestService
                     "The requested role is invalid.");
             }
 
-            var departmentExists = await _db.QMSDepartments.AnyAsync(d =>
-                d.DepartmentId == accountRequest.DepartmentId &&
-                d.IsActive);
+            var department = await _db.QMSDepartments
+                .FirstOrDefaultAsync(d =>
+                    d.DepartmentId == accountRequest.DepartmentId &&
+                    d.IsActive);
 
-            if (!departmentExists)
+            if (department == null)
             {
                 return AdminSignupReviewResult.Failure(
                     409,
                     "The requested department is no longer active.");
+            }
+
+            // Prevent more than one active Department Head per department.
+            if (accountRequest.Role == QmsRole.DepartmentHead)
+            {
+                var existingHead = await _db.AppUsers
+                    .AsNoTracking()
+                    .Where(u =>
+                        u.DepartmentId == accountRequest.DepartmentId &&
+                        u.Role == QmsRole.DepartmentHead &&
+                        u.IsActive)
+                    .Select(u => new ExistingDepartmentHeadInfo
+                    {
+                        Id = u.Id,
+                        EmployeeId = u.EmployeeId,
+                        FullName = u.FullName,
+                        Email = u.Email,
+                        DepartmentId = u.DepartmentId
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (existingHead != null)
+                {
+                    return AdminSignupReviewResult.DepartmentHeadConflict(
+                        department.DepartmentName,
+                        existingHead);
+                }
             }
 
             var accountAlreadyExists = await _db.AppUsers.AnyAsync(u =>
@@ -171,6 +199,41 @@ public class AdminSignupRequestService : IAdminSignupRequestService
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync();
+
+            // Handles a concurrent approval attempt caught by the
+            // database's unique filtered index.
+            if (approved &&
+                accountRequest.Role == QmsRole.DepartmentHead)
+            {
+                var existingHead = await _db.AppUsers
+                    .AsNoTracking()
+                    .Where(u =>
+                        u.DepartmentId == accountRequest.DepartmentId &&
+                        u.Role == QmsRole.DepartmentHead &&
+                        u.IsActive)
+                    .Select(u => new ExistingDepartmentHeadInfo
+                    {
+                        Id = u.Id,
+                        EmployeeId = u.EmployeeId,
+                        FullName = u.FullName,
+                        Email = u.Email,
+                        DepartmentId = u.DepartmentId
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (existingHead != null)
+                {
+                    var departmentName = await _db.QMSDepartments
+                        .Where(d =>
+                            d.DepartmentId == accountRequest.DepartmentId)
+                        .Select(d => d.DepartmentName)
+                        .FirstOrDefaultAsync();
+
+                    return AdminSignupReviewResult.DepartmentHeadConflict(
+                        departmentName,
+                        existingHead);
+                }
+            }
 
             return AdminSignupReviewResult.Failure(
                 409,

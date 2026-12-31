@@ -276,6 +276,19 @@ public class DCRService : IDCRService
                     "No active approval stages are configured.");
             }
 
+            var finalApprovalLevels = approvalLevels
+                .Where(level => string.Equals(
+                    level.ApprovalType, "QMSFinal",
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (finalApprovalLevels.Count != 1 ||
+                finalApprovalLevels[0].LevelNumber != approvalLevels.Max(level => level.LevelNumber))
+            {
+                throw new InvalidOperationException(
+                    "The department approval matrix must contain exactly one QMS Admin final approval stage, and it must be the last stage.");
+            }
+
             // 13. Resolve approver EmployeeIds to AppUser IDs.
             var approverEmployeeIds = approvalLevels
                 .Select(l => l.ApproverEmployeeId)
@@ -300,6 +313,15 @@ public class DCRService : IDCRService
                     throw new InvalidOperationException(
                         $"Approver for approval level {level.LevelNumber} is missing or inactive.");
                 }
+            }
+
+            var finalApprover = approvers.FirstOrDefault(user =>
+                user.EmployeeId == finalApprovalLevels[0].ApproverEmployeeId);
+            if (finalApprover == null ||
+                !string.Equals(finalApprover.Role, QmsRole.QmsAdmin, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "The final approver in the department matrix must be an active QMS Admin.");
             }
 
             // 14. Generate yearly DCR reference number.

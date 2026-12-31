@@ -1,4 +1,13 @@
 <main class="admin-page">
+  @if (toastMessage) {
+    <div class="app-toast" [class.app-toast-error]="toastType === 'error'"
+      [class.app-toast-success]="toastType === 'success'" role="status" aria-live="polite">
+      <span class="app-toast-icon" aria-hidden="true">{{ toastType === 'success' ? '✓' : '!' }}</span>
+      <span class="app-toast-message">{{ toastMessage }}</span>
+      <button type="button" class="app-toast-close" (click)="dismissToast()" aria-label="Dismiss notification">×</button>
+    </div>
+  }
+
   <header class="page-header">
     <div class="page-heading">
       <p class="eyebrow">MANAGE PERMISSIONS</p>
@@ -293,6 +302,71 @@
       </div>
     </form>
   </section>
+
+  @if (showDepartmentHeadConflict) {
+    <div
+      class="department-head-modal-backdrop"
+      (click)="closeDepartmentHeadConflict()"
+    >
+      <section
+        class="department-head-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="departmentHeadConflictTitle"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="department-head-modal-icon" aria-hidden="true">!</div>
+
+        <h2 id="departmentHeadConflictTitle">
+          Active Department Head Already Exists
+        </h2>
+
+        <p class="department-head-modal-message">
+          This department already has an active Department Head account.
+          Deactivate the existing account before creating credentials for
+          a new Department Head.
+        </p>
+
+        @if (existingDepartmentHead; as head) {
+          <div class="existing-head-details">
+            <div>
+              <span>Current Department Head</span>
+              <strong>{{ head.fullName }}</strong>
+            </div>
+
+            @if (head.employeeId) {
+              <div>
+                <span>Employee ID</span>
+                <strong>{{ head.employeeId }}</strong>
+              </div>
+            }
+
+            @if (head.email) {
+              <div>
+                <span>Email</span>
+                <strong>{{ head.email }}</strong>
+              </div>
+            }
+          </div>
+        }
+
+        <p class="department-head-modal-note">
+          Open Manage User Access and deactivate the existing Department Head
+          account first. This popup will not deactivate the account automatically.
+        </p>
+
+        <div class="department-head-modal-actions">
+          <button
+            type="button"
+            class="primary-button"
+            (click)="closeDepartmentHeadConflict()"
+          >
+            Understood
+          </button>
+        </div>
+      </section>
+    </div>
+  }
   }
 
   <!-- MANAGE ACCESS -->
@@ -419,15 +493,17 @@
       <div class="panel-toolbar">
         <div class="panel-heading">
           <h2>Manage Departments</h2>
-          <p>Create departments and restrict or reactivate existing ones.</p>
+          <p>
+            Create departments, manually maintain Department Head names,
+            and restrict or reactivate existing departments.
+          </p>
         </div>
 
         <button
           type="button"
           class="secondary-button"
           (click)="loadAllDepartments()"
-          [disabled]="isLoadingAllDepartments"
-        >
+          [disabled]="isLoadingAllDepartments || isSavingDepartment">
           Refresh
         </button>
       </div>
@@ -444,13 +520,17 @@
         </div>
       }
 
+      <!-- CREATE DEPARTMENT -->
       <form
         [formGroup]="createDepartmentForm"
         (ngSubmit)="createDepartment()"
-        class="create-inline-form"
-      >
+        class="create-inline-form">
+
         <div class="form-field">
-          <label for="newDepartmentName">Department Name</label>
+          <label for="newDepartmentName">
+            Department Name
+          </label>
+
           <input
             id="newDepartmentName"
             type="text"
@@ -461,7 +541,10 @@
         </div>
 
         <div class="form-field">
-          <label for="newDepartmentCode">Department Code</label>
+          <label for="newDepartmentCode">
+            Department Code
+          </label>
+
           <input
             id="newDepartmentCode"
             type="text"
@@ -471,14 +554,24 @@
           />
         </div>
 
+        <div class="form-field">
+          <label for="newDepartmentHeadName">Department Head Name</label>
+          <input
+            id="newDepartmentHeadName"
+            type="text"
+            formControlName="departmentHeadName"
+            placeholder="e.g. XYZ"
+            maxlength="150"
+          />
+        </div>
+
         <button
           type="submit"
           class="primary-button"
           [disabled]="
             isCreatingDepartment ||
             createDepartmentForm.invalid
-          "
-        >
+          ">
           {{
             isCreatingDepartment
               ? 'Creating...'
@@ -487,6 +580,7 @@
         </button>
       </form>
 
+      <!-- EXISTING DEPARTMENTS -->
       @if (isLoadingAllDepartments) {
         <div class="state-panel">
           <span class="loading-spinner"></span>
@@ -503,6 +597,7 @@
               <tr>
                 <th>Department Code</th>
                 <th>Department Name</th>
+                <th>Department Head Name</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -514,15 +609,36 @@
                 track department.departmentId
               ) {
                 <tr>
-                  <td>{{ department.departmentCode }}</td>
-                  <td>{{ department.departmentName }}</td>
+                  @if (editingDepartmentId === department.departmentId) {
+                    <td>
+                      <input type="text" [(ngModel)]="departmentCodeDraft"
+                        [ngModelOptions]="{ standalone: true }" maxlength="20"
+                        aria-label="Department code" [disabled]="isSavingDepartment" />
+                    </td>
+                    <td>
+                      <input type="text" [(ngModel)]="departmentNameDraft"
+                        [ngModelOptions]="{ standalone: true }" maxlength="100"
+                        aria-label="Department name" [disabled]="isSavingDepartment" />
+                    </td>
+                    <td>
+                      <input type="text" [(ngModel)]="departmentHeadNameDraft"
+                        [ngModelOptions]="{ standalone: true }" maxlength="150"
+                        placeholder="Not assigned" aria-label="Department Head name"
+                        [disabled]="isSavingDepartment" />
+                    </td>
+                  } @else {
+                    <td>{{ department.departmentCode }}</td>
+                    <td>{{ department.departmentName }}</td>
+                    <td>{{ department.departmentHeadName || 'Not assigned' }}</td>
+                  }
 
+                  <!-- DEPARTMENT STATUS -->
                   <td>
                     <span
                       class="status-pill"
                       [class.active-status]="department.isActive"
-                      [class.inactive-status]="!department.isActive"
-                    >
+                      [class.inactive-status]="!department.isActive">
+
                       {{
                         department.isActive
                           ? 'Active'
@@ -531,22 +647,31 @@
                     </span>
                   </td>
 
+                  <!-- DEPARTMENT EDIT AND STATUS ACTIONS -->
                   <td>
-                    <button
-                      type="button"
-                      [class.danger-button]="department.isActive"
-                      [class.success-button]="!department.isActive"
-                      [disabled]="updatingDepartmentId !== null"
-                      (click)="toggleDepartmentStatus(department)"
-                    >
-                      {{
-                        updatingDepartmentId === department.departmentId
-                          ? 'Updating...'
-                          : department.isActive
-                            ? 'Restrict'
-                            : 'Reactivate'
-                      }}
-                    </button>
+                    <div class="row-actions">
+                      @if (editingDepartmentId === department.departmentId) {
+                        <button type="button" class="primary-button"
+                          (click)="saveDepartment(department)"
+                          [disabled]="isSavingDepartment">
+                          {{ isSavingDepartment ? 'Saving...' : 'Save' }}
+                        </button>
+                        <button type="button" class="secondary-button"
+                          (click)="cancelDepartmentEdit()"
+                          [disabled]="isSavingDepartment">Cancel</button>
+                      } @else {
+                        <button type="button" class="secondary-button"
+                          (click)="editDepartment(department)"
+                          [disabled]="isSavingDepartment || editingDepartmentId !== null">Edit</button>
+                      }
+                      <button type="button"
+                        [class.danger-button]="department.isActive"
+                        [class.success-button]="!department.isActive"
+                        [disabled]="updatingDepartmentId !== null || isSavingDepartment || editingDepartmentId !== null"
+                        (click)="toggleDepartmentStatus(department)">
+                        {{ updatingDepartmentId === department.departmentId ? 'Updating...' : department.isActive ? 'Restrict' : 'Reactivate' }}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               }
@@ -558,7 +683,10 @@
       <p class="panel-note">
         Departments are restricted rather than permanently deleted so existing
         employee accounts and approval mappings remain intact.
+        Department Head names are maintained manually and are independent of
+        Department Head login accounts.
       </p>
+
     </section>
   }
 
@@ -719,8 +847,6 @@
         <h2>Department Approval Mapping</h2>
         <p>Create a department workflow in four simple steps.</p>
       </div>
-      @if (approvalMappingsError) { <div class="feedback error" role="alert">{{ approvalMappingsError }}</div> }
-      @if (approvalMappingsSuccess) { <div class="feedback success" role="status">{{ approvalMappingsSuccess }}</div> }
       @if (isLoadingMappingEmployees) { <div class="feedback">Loading employee login IDs…</div> }
       <div class="wizard-progress" aria-label="Approval mapping steps">
         @for (step of [1,2,3,4]; track step) {
@@ -781,7 +907,6 @@
               placeholder="Search by employee name or ID…" [(ngModel)]="finalApproverSearchText"
               [ngModelOptions]="{standalone: true}" autocomplete="off"> }
           @if (selectedFinalApprover(); as selected) { <div class="selected-employee selected-approver-preview"><div class="employee-identity"><strong>{{ selected.employeeId }}</strong><span>{{ selected.fullName }}</span><small>{{ selected.role }}</small></div></div> }</div>
-          @if (editingApprovalMappingId !== null) { <label class="mapping-active-toggle"><input type="checkbox" [(ngModel)]="approvalMappingIsActive" [ngModelOptions]="{standalone: true}"/> Mapping Active</label> }
         }
       </div>
       <div class="wizard-actions">
@@ -848,7 +973,7 @@
       @else { <div class="table-wrapper"><table class="mapping-table"><thead><tr><th>Department</th><th>Version</th><th>DCR Creators</th>@for (levelNumber of mappingApprovalLevelNumbers; track levelNumber) { <th>Approval {{ levelNumber }}</th> }<th>Final Approval</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         @for (mapping of approvalMappings; track mapping.id) { <tr><td><strong>{{ mapping.departmentName }}</strong></td><td>{{ mapping.configVersion }}</td><td><div class="mapping-employee-stack">@for (creator of mapping.dcrCreators; track creator.creatorEmployeeId) { <div class="mapping-employee"><strong>{{ creator.creatorEmployeeName }}</strong><small>{{ creator.creatorEmployeeId }}</small></div> }</div></td>
         @for (levelNumber of mappingApprovalLevelNumbers; track levelNumber) { <td><div class="mapping-employee-stack">@if (approvalLevelForMapping(mapping, levelNumber); as level) { <div class="mapping-employee"><strong>{{ level.approverEmployeeName }}</strong><small>{{ level.approverEmployeeId }} · {{ level.approvalType }}</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td> }
-        <td><div class="mapping-employee-stack">@if (finalApprovalForMapping(mapping); as finalLevel) { <div class="mapping-employee final-approval-employee"><strong>{{ finalLevel.approverEmployeeName }}</strong><small>{{ finalLevel.approverEmployeeId }} · QMS Final</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td><td><span class="status-pill" [class.active-status]="mapping.isActive" [class.inactive-status]="!mapping.isActive">{{ mapping.isActive ? 'Active' : 'Inactive' }}</span></td><td><div class="row-actions"><button type="button" class="primary-button" (click)="editApprovalMapping(mapping)">Edit</button><button type="button" [class.danger-button]="mapping.isActive" [class.success-button]="!mapping.isActive" (click)="toggleApprovalMappingStatus(mapping)">{{ mapping.isActive ? 'Deactivate' : 'Activate' }}</button></div></td></tr> }
+        <td><div class="mapping-employee-stack">@if (finalApprovalForMapping(mapping); as finalLevel) { <div class="mapping-employee final-approval-employee"><strong>{{ finalLevel.approverEmployeeName }}</strong><small>{{ finalLevel.approverEmployeeId }} · QMS Final</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td><td><span class="status-pill" [class.active-status]="mapping.isActive" [class.inactive-status]="!mapping.isActive">{{ mapping.isActive ? 'Active' : 'Inactive' }}</span></td><td><div class="row-actions"><button type="button" class="primary-button" (click)="editApprovalMapping(mapping)" [disabled]="isSavingApprovalMapping">Edit</button><button type="button" [disabled]="isSavingApprovalMapping" [class.danger-button]="mapping.isActive" [class.success-button]="!mapping.isActive" (click)="toggleApprovalMappingStatus(mapping)">{{ mapping.isActive ? 'Deactivate' : 'Activate' }}</button></div></td></tr> }
       </tbody></table></div> }
     </section>
   }

@@ -1,32 +1,143 @@
-
 /* =========================================================
    GLOBAL APPLICATION STYLES
    ========================================================= */
 
-   html,
-   body {
-     width: 100%;
-     height: auto;
-     min-height: 0;
-     margin: 0;
-     padding: 0;
-     overflow-x: hidden;
-     background-color: #f4f6f9;
-   }
-   
-   app-root {
-     display: block;
-     width: 100%;
-     height: auto;
-     min-height: 0;
-     background-color: #f4f6f9;
-   }
-   
-   app-qms-dashboard {
-     display: block;
-     width: 100%;
-     height: auto;
-     min-height: 0;
-     background-color: #f4f6f9;
-   }
-   
+html,
+body {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  background-color: #f4f6f9;
+}
+
+app-root,
+app-qms-dashboard {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  background-color: #f4f6f9;
+}
+
+/* =========================================================
+   GLOBAL QMS FEEDBACK TOASTS
+   - Positioned below the top navigation bar.
+   - Automatically fades after 3 seconds.
+   - Existing inline/modal validation messages are excluded.
+
+   IMPORTANT: CSS cannot create a real, clickable close button.
+   Add a button in the notification HTML and wire it to dismiss
+   the message in its component TypeScript (example in README).
+   ========================================================= */
+
+:root {
+  --qms-toast-top: 88px; /* below the ~68px top navigation */
+  --qms-toast-right: 22px;
+  --qms-toast-width: 410px;
+  --qms-toast-z-index: 25000;
+  --qms-toast-visible-ms: 3000ms;
+}
+
+.feedback.error[role="alert"],
+.feedback.success[role="status"],
+.feedback.feedback-error[role="alert"],
+.feedback.feedback-success[role="status"],
+.alert.error[role="alert"],
+.alert.success[role="status"],
+.alert.error-alert,
+.alert.success-alert,
+.error-message,
+.success-message,
+.master-approval-error,
+.master-approval-success {
+  position: fixed !important;
+  top: var(--qms-toast-top) !important;
+  right: var(--qms-toast-right) !important;
+  left: auto !important;
+  bottom: auto !important;
+  z-index: var(--qms-toast-z-index) !important;
+  box-sizing: border-box !important;
+  width: min(var(--qms-toast-width), calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  min-height: 54px !important;
+  margin: 0 !important;
+  padding: 13px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 11px !important;
+  border: 1px solid #dce5df !important;
+  border-left: 4px solid #168044 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #24332a !important;
+  box-shadow: 0 8px 28px rgba(20, 35, 25, 0.16) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+  text-align: left !important;
+  animation:
+    qms-global-toast-enter 180ms ease-out both,
+    qms-global-toast-auto-hide 180ms ease-in var(--qms-toast-visible-ms) forwards !important;
+}
+
+.feedback.error[role="alert"],
+.feedback.feedback-error[role="alert"],
+.alert.error[role="alert"],
+.alert.error-alert:not(.modal-error),
+.error-message,
+.master-approval-error {
+  border-color: #f1d5d7 !important;
+  border-left-color: #bd1e2d !important;
+  background: #ffffff !important;
+  color: #7f1d27 !important;
+}
+
+.feedback.success[role="status"],
+.feedback.feedback-success[role="status"],
+.alert.success[role="status"],
+.alert.success-alert,
+.success-message,
+.master-approval-success {
+  border-color: #d4eadb !important;
+  border-left-color: #168044 !important;
+  background: #ffffff !important;
+  color: #175b35 !important;
+}
+
+/* Keep field-level and modal-local feedback in its original location. */
+.modal-body .error-message,
+.modal-body .success-message,
+.bulk-modal-body .alert[role="alert"],
+.modal-error[role="alert"],
+[role="dialog"] .feedback[role="alert"],
+[role="dialog"] .feedback[role="status"] {
+  position: static !important;
+  inset: auto !important;
+  z-index: auto !important;
+  width: auto !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  margin: 10px 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+@keyframes qms-global-toast-enter {
+  from { opacity: 0; transform: translate3d(0, -8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Fades the toast after 3 seconds; Angular should also clear its message. */
+@keyframes qms-global-toast-auto-hide {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --qms-toast-top: 78px;
+    --qms-toast-right: 10px;
+  }
+}
