@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
 using Qms.Api.DTOs;
 using Qms.Api.Models;
+using Qms.Api.Services.Interfaces;
 
 namespace Qms.Api.Services;
 
@@ -14,17 +15,23 @@ public class DCRService : IDCRService
     private readonly QmsDbContext _context;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IWebHostEnvironment _environment;
+    private readonly IEmailService _emailService;
+    private readonly ILogger<DCRService> _logger;
 
     private const long MaxAttachmentSize = 50 * 1024 * 1024;
 
     public DCRService(
         QmsDbContext context,
         IHttpContextAccessor httpContextAccessor,
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        IEmailService emailService,
+        ILogger<DCRService> logger)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
         _environment = environment;
+        _emailService = emailService;
+        _logger = logger;
     }
 
     public async Task<string> CreateDCRAsync(DCRCreateDto request)
@@ -481,8 +488,30 @@ public class DCRService : IDCRService
 
             await _context.SaveChangesAsync();
 
+            // Get the first approver's user ID.
+            int firstApproverId =
+                approverLookup[approvalLevels[0].ApproverEmployeeId];
+
             // 19. Commit the transaction.
             await transaction.CommitAsync();
+
+            // 20. Send email to the first approver after commit.
+            await SendNotificationSafelyAsync(
+                firstApproverId,
+                $"New DCR Submitted - {dcrRequest.ReferenceNumber}",
+                $"""
+                A new Document Change Request has been submitted and is awaiting your approval.
+
+                DCR Reference: {dcrRequest.ReferenceNumber}
+                Document Number: {dcrRequest.DocumentNo}
+                Document Title: {dcrRequest.DocumentTitle}
+                Request Type: {dcrRequest.RequestType}
+                Department: {department.DepartmentName}
+                Submitted By: {currentUser.FullName}
+                Request Date: {dcrRequest.RequestDate:dd-MM-yyyy}
+
+                Please log in to the QMS application to review and approve the request.
+                """);
 
             return referenceNumber;
         }
@@ -503,6 +532,44 @@ public class DCRService : IDCRService
             }
 
             throw;
+        }
+    }
+
+    private async Task SendNotificationSafelyAsync(
+        int recipientUserId,
+        string subject,
+        string body)
+    {
+        try
+        {
+            string? email = await _context.AppUsers
+                .AsNoTracking()
+                .Where(u =>
+                    u.Id == recipientUserId &&
+                    u.IsActive)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync();
+
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                _logger.LogWarning(
+                    "Email notification skipped. No email configured for user {UserId}.",
+                    recipientUserId);
+
+                return;
+            }
+
+            await _emailService.SendEmailAsync(
+                email,
+                subject,
+                body);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to send DCR email notification to user {UserId}.",
+                recipientUserId);
         }
     }
 

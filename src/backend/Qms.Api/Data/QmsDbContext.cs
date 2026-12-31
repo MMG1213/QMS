@@ -383,44 +383,54 @@ public class QmsDbContext : DbContext
             });
         });
         
-        modelBuilder.Entity<QMSDepartment>(entity =>
-        {
-            entity.ToTable("QMSDepartments");
+       
+modelBuilder.Entity<QMSDepartment>(entity =>
+{
+    entity.ToTable("QMSDepartments");
 
-            entity.HasKey(d => d.DepartmentId);
+    entity.HasKey(d => d.DepartmentId);
 
-            entity.Property(d => d.DepartmentCode)
-                .HasMaxLength(20)
-                .IsRequired();
+    entity.Property(d => d.DepartmentCode)
+        .HasMaxLength(20)
+        .IsRequired();
 
-            entity.HasIndex(d => d.DepartmentCode)
-                .IsUnique();
+    entity.HasIndex(d => d.DepartmentCode)
+        .IsUnique();
 
-            entity.Property(d => d.DepartmentName)
-                .HasMaxLength(100)
-                .IsRequired();
+    entity.Property(d => d.DepartmentName)
+        .HasMaxLength(100)
+        .IsRequired();
 
-            entity.HasIndex(d => d.DepartmentName)
-                .IsUnique();
+    entity.HasIndex(d => d.DepartmentName)
+        .IsUnique();
 
-            // Department Head Name
-            entity.Property(d => d.DepartmentHeadName)
-                .HasMaxLength(150)
-                .IsRequired(false);
+    // Existing Department Head Name
+    entity.Property(d => d.DepartmentHeadName)
+        .HasMaxLength(150)
+        .IsRequired(false);
 
-            entity.Property(d => d.IsActive)
-                .HasDefaultValue(true)
-                .IsRequired();
+    // Department Head User relationship
+    entity.HasOne(d => d.DepartmentHeadUser)
+        .WithMany()
+        .HasForeignKey(d => d.DepartmentHeadUserId)
+        .IsRequired(false)
+        .OnDelete(DeleteBehavior.Restrict);
 
-            entity.Property(d => d.CreatedAtUtc)
-                .HasColumnType("datetime2")
-                .HasDefaultValueSql("SYSUTCDATETIME()")
-                .IsRequired();
+    entity.HasIndex(d => d.DepartmentHeadUserId);
 
-            entity.Property(d => d.UpdatedAtUtc)
-                .HasColumnType("datetime2")
-                .IsRequired(false);
-        });
+    entity.Property(d => d.IsActive)
+        .HasDefaultValue(true)
+        .IsRequired();
+
+    entity.Property(d => d.CreatedAtUtc)
+        .HasColumnType("datetime2")
+        .HasDefaultValueSql("SYSUTCDATETIME()")
+        .IsRequired();
+
+    entity.Property(d => d.UpdatedAtUtc)
+        .HasColumnType("datetime2")
+        .IsRequired(false);
+});
 
         modelBuilder.Entity<DocumentType>(entity =>
         {

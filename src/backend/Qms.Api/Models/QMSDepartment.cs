@@ -11,6 +11,12 @@ public class QMSDepartment
 
     public string? DepartmentHeadName { get; set; }
 
+    // Foreign key to AppUsers.Id
+    public int? DepartmentHeadUserId { get; set; }
+
+    // Configured Department Head
+    public AppUser? DepartmentHeadUser { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; }

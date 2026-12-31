@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Qms.Api.Data;
 using Qms.Api.DTOs;
 using Qms.Api.Models;
+using Qms.Api.Services.Interfaces;
 
 namespace Qms.Api.Services;
 
@@ -12,13 +13,19 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 {
     private readonly QmsDbContext _context;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IEmailService _emailService;
+    private readonly ILogger<WorkflowApprovalService> _logger;
 
     public WorkflowApprovalService(
         QmsDbContext context,
-        IHttpContextAccessor httpContextAccessor)
+        IHttpContextAccessor httpContextAccessor,
+        IEmailService emailService,
+        ILogger<WorkflowApprovalService> logger)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
+        _emailService = emailService;
+        _logger = logger;
     }
 
     public async Task ApproveOrRejectAsync(
@@ -273,6 +280,22 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                // Send rejection notification after database commit.
+                await SendNotificationSafelyAsync(
+                    dcr.CreatedByUserId,
+                    $"DCR Rejected - {dcr.ReferenceNumber}",
+                    $"""
+                    Your Document Change Request has been rejected.
+
+                    DCR Reference: {dcr.ReferenceNumber}
+                    Document Number: {dcr.DocumentNo}
+                    Document Title: {dcr.DocumentTitle}
+                    Rejected By: {approver.FullName}
+                    Rejection Reason: {dcr.RejectionReason}
+
+                    Please log in to the QMS application for details.
+                    """);
+
                 return;
             }
 
@@ -301,6 +324,21 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                // Notify the next approver after database commit.
+                await SendNotificationSafelyAsync(
+                    nextStage.ApproverId,
+                    $"DCR Approval Required - {dcr.ReferenceNumber}",
+                    $"""
+                    A Document Change Request is awaiting your approval.
+
+                    DCR Reference: {dcr.ReferenceNumber}
+                    Document Number: {dcr.DocumentNo}
+                    Document Title: {dcr.DocumentTitle}
+                    Submitted By: {approver.FullName}
+
+                    Please log in to the QMS application to review and approve the request.
+                    """);
+
                 return;
             }
 
@@ -318,6 +356,22 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            // Notify the DCR creator after final approval.
+            await SendNotificationSafelyAsync(
+                dcr.CreatedByUserId,
+                $"DCR Finally Approved - {dcr.ReferenceNumber}",
+                $"""
+                Your Document Change Request has received final QMS approval.
+
+                DCR Reference: {dcr.ReferenceNumber}
+                Document Number: {dcr.DocumentNo}
+                Document Title: {dcr.DocumentTitle}
+                Final Approved By: {approver.FullName}
+                Effective Date: {dcr.EffectiveDateofImplementation?.ToString("dd-MM-yyyy") ?? "Not applicable"}
+
+                The document has been finalized in the QMS application.
+                """);
         }
         catch
         {
@@ -325,97 +379,135 @@ public class WorkflowApprovalService : IWorkflowApprovalService
             throw;
         }
     }
-public async Task<List<BulkDCRApprovalResultDto>> BulkApproveAsync(
-    BulkDCRApprovalDto request)
-{
-    if (request.Requests == null || request.Requests.Count == 0)
+
+    public async Task<List<BulkDCRApprovalResultDto>> BulkApproveAsync(
+        BulkDCRApprovalDto request)
     {
-        throw new InvalidOperationException(
-            "Please select at least one DCR for bulk approval.");
+        if (request.Requests == null || request.Requests.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "Please select at least one DCR for bulk approval.");
+        }
+
+        if (request.Requests.Any(r => r.DcrRequestId <= 0))
+        {
+            throw new InvalidOperationException(
+                "One or more selected DCR IDs are invalid.");
+        }
+
+        if (request.Requests
+            .GroupBy(r => r.DcrRequestId)
+            .Any(g => g.Count() > 1))
+        {
+            throw new InvalidOperationException(
+                "Duplicate DCR requests were submitted.");
+        }
+
+        var results = new List<BulkDCRApprovalResultDto>();
+
+        foreach (var item in request.Requests)
+        {
+            try
+            {
+                var approvalRequest = new DCRApprovalDto
+                {
+                    Action = "Approved",
+                    Comments = null,
+                    EffectiveDateofImplementation =
+                        item.EffectiveDateofImplementation
+                };
+
+                // Reuse the existing approval workflow.
+                // Each DCR gets its own transaction and validation.
+                await ApproveOrRejectAsync(
+                    item.DcrRequestId,
+                    approvalRequest);
+
+                results.Add(new BulkDCRApprovalResultDto
+                {
+                    DcrRequestId = item.DcrRequestId,
+                    Success = true,
+                    Message = "DCR approved successfully."
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                results.Add(new BulkDCRApprovalResultDto
+                {
+                    DcrRequestId = item.DcrRequestId,
+                    Success = false,
+                    Message = ex.Message
+                });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                results.Add(new BulkDCRApprovalResultDto
+                {
+                    DcrRequestId = item.DcrRequestId,
+                    Success = false,
+                    Message = ex.Message
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                results.Add(new BulkDCRApprovalResultDto
+                {
+                    DcrRequestId = item.DcrRequestId,
+                    Success = false,
+                    Message = ex.Message
+                });
+            }
+            catch (Exception)
+            {
+                results.Add(new BulkDCRApprovalResultDto
+                {
+                    DcrRequestId = item.DcrRequestId,
+                    Success = false,
+                    Message = "An unexpected error occurred while approving this DCR."
+                });
+            }
+        }
+
+        return results;
     }
 
-    if (request.Requests.Any(r => r.DcrRequestId <= 0))
-    {
-        throw new InvalidOperationException(
-            "One or more selected DCR IDs are invalid.");
-    }
-
-    if (request.Requests
-        .GroupBy(r => r.DcrRequestId)
-        .Any(g => g.Count() > 1))
-    {
-        throw new InvalidOperationException(
-            "Duplicate DCR requests were submitted.");
-    }
-
-    var results = new List<BulkDCRApprovalResultDto>();
-
-    foreach (var item in request.Requests)
+    private async Task SendNotificationSafelyAsync(
+        int recipientUserId,
+        string subject,
+        string body)
     {
         try
         {
-            var approvalRequest = new DCRApprovalDto
-            {
-                Action = "Approved",
-                Comments = null,
-                EffectiveDateofImplementation =
-                    item.EffectiveDateofImplementation
-            };
+            string? email = await _context.AppUsers
+                .AsNoTracking()
+                .Where(u =>
+                    u.Id == recipientUserId &&
+                    u.IsActive)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync();
 
-            // Reuse the existing approval workflow.
-            // Each DCR gets its own transaction and validation.
-            await ApproveOrRejectAsync(
-                item.DcrRequestId,
-                approvalRequest);
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                _logger.LogWarning(
+                    "Email notification skipped. No email configured for user {UserId}.",
+                    recipientUserId);
 
-            results.Add(new BulkDCRApprovalResultDto
-            {
-                DcrRequestId = item.DcrRequestId,
-                Success = true,
-                Message = "DCR approved successfully."
-            });
+                return;
+            }
+
+            await _emailService.SendEmailAsync(
+                email,
+                subject,
+                body);
         }
-        catch (KeyNotFoundException ex)
+        catch (Exception ex)
         {
-            results.Add(new BulkDCRApprovalResultDto
-            {
-                DcrRequestId = item.DcrRequestId,
-                Success = false,
-                Message = ex.Message
-            });
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            results.Add(new BulkDCRApprovalResultDto
-            {
-                DcrRequestId = item.DcrRequestId,
-                Success = false,
-                Message = ex.Message
-            });
-        }
-        catch (InvalidOperationException ex)
-        {
-            results.Add(new BulkDCRApprovalResultDto
-            {
-                DcrRequestId = item.DcrRequestId,
-                Success = false,
-                Message = ex.Message
-            });
-        }
-        catch (Exception)
-        {
-            results.Add(new BulkDCRApprovalResultDto
-            {
-                DcrRequestId = item.DcrRequestId,
-                Success = false,
-                Message = "An unexpected error occurred while approving this DCR."
-            });
+            _logger.LogError(
+                ex,
+                "Failed to send DCR email notification to user {UserId}.",
+                recipientUserId);
         }
     }
-
-    return results;
-}
-
 
     private async Task FinalizeDCRAsync(
         DCRRequest dcr,
