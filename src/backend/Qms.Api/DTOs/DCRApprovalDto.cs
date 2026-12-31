@@ -12,4 +12,6 @@ public class DCRApprovalDto
     public string? Comments { get; set; }
 
     public DateOnly? EffectiveDateofImplementation { get; set; }
+
+    public DateOnly? ApprovalDate{ get; set; }
 }

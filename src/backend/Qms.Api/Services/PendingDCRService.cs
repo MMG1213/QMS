@@ -95,12 +95,18 @@ public class PendingDCRService : IPendingDCRService
             var history = await GetApprovalHistoryAsync(
                 stage.WorkflowInstanceId);
 
+            var requiresManualApprovalDate =
+                await RequiresManualApprovalDateAsync(
+                    stage.WorkflowInstanceId,
+                    dcr.DepartmentId);
+
             result.Add(BuildDCRDto(
                 dcr,
                 stage,
                 history,
                 "Pending",
-                true));
+                true,
+                requiresManualApprovalDate));
         }
 
         // ----------------------------------------------------
@@ -162,12 +168,18 @@ public class PendingDCRService : IPendingDCRService
 
             var history = await GetApprovalHistoryAsync(workflow.Id);
 
+            var requiresManualApprovalDate =
+                await RequiresManualApprovalDateAsync(
+                    workflow.Id,
+                    dcr.DepartmentId);
+
             result.Add(BuildDCRDto(
                 dcr,
                 stage,
                 history,
                 latestAction.Action,
-                false));
+                false,
+                requiresManualApprovalDate));
         }
 
         // Pending requests first, followed by actioned requests.
@@ -176,6 +188,38 @@ public class PendingDCRService : IPendingDCRService
             .ThenByDescending(dcr => dcr.RequestDate)
             .ThenBy(dcr => dcr.ReferenceNumber)
             .ToList();
+    }
+
+    // --------------------------------------------------------
+    // CHECK WHETHER THE WORKFLOW HAS A DEPARTMENT HEAD STAGE
+    // --------------------------------------------------------
+
+    private async Task<bool> RequiresManualApprovalDateAsync(
+        int workflowInstanceId,
+        int departmentId)
+    {
+        // Get the configured Department Head's AppUser.Id.
+        var departmentHeadUserId = await _context.QMSDepartments
+            .Where(department =>
+                department.DepartmentId == departmentId)
+            .Select(department => department.DepartmentHeadUserId)
+            .FirstOrDefaultAsync();
+
+        // No configured Department Head means there cannot be
+        // a matching Department Head approval stage.
+        if (!departmentHeadUserId.HasValue)
+            return true;
+
+        // Check whether this workflow contains a Department stage
+        // assigned to the configured Department Head.
+        var hasDepartmentHeadStage = await _context.WorkflowStages
+            .AnyAsync(stage =>
+                stage.WorkflowInstanceId == workflowInstanceId &&
+                stage.ApproverId == departmentHeadUserId.Value &&
+                stage.DepartmentApprovalLevel != null &&
+                stage.DepartmentApprovalLevel.ApprovalType == "Department");
+
+        return !hasDepartmentHeadStage;
     }
 
     // --------------------------------------------------------
@@ -218,7 +262,8 @@ public class PendingDCRService : IPendingDCRService
         WorkflowStage stage,
         List<DCRApprovalHistoryDto> history,
         string status,
-        bool canTakeAction)
+        bool canTakeAction,
+        bool requiresManualApprovalDate)
     {
         return new DCRPendingDto
         {
@@ -250,6 +295,9 @@ public class PendingDCRService : IPendingDCRService
 
             ProcessOwnerName = dcr.ProcessOwnerName,
             ApprovalDate = dcr.ApprovalDate,
+
+            RequiresManualApprovalDate =
+                requiresManualApprovalDate,
 
             DescriptionBeforechange =
                 dcr.DescriptionBeforechange,
