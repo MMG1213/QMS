@@ -1,3 +1,4 @@
+
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -51,6 +52,10 @@ export interface DCRPending {
   effectiveDateofImplementation?: string | null;
   processOwnerName?: string | null;
   approvalDate?: string | null;
+
+  // True when there is no Department Head approval stage.
+  requiresManualApprovalDate: boolean;
+
   descriptionBeforechange?: string | null;
   descriptionAfterchange?: string | null;
   reasonforchange?: string | null;
@@ -61,7 +66,10 @@ export interface DCRPending {
   status: string;
   canTakeAction: boolean;
   approvalHistory: DCRApprovalHistory[];
+
+  // Frontend-only date inputs.
   effectiveDateInput?: string;
+  approvalDateInput?: string;
 }
 
 export interface DCRPendingResponse {
@@ -120,15 +128,19 @@ export interface DCRCreatorResponse {
   data: DCRCreatorRequest[];
 }
 
+// Individual approval request.
 export interface DCRApprovalRequest {
   action: 'Approved' | 'Rejected';
   comments?: string | null;
   effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
 }
 
+// One item in a bulk approval request.
 export interface BulkDCRApprovalItem {
   dcrRequestId: number;
   effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
 }
 
 export interface BulkDCRApprovalRequest {
@@ -155,53 +167,6 @@ export interface DCRApprovalResponse {
   message: string;
 }
 
-export interface DCRCreatorApprovalStage {
-  stageOrder: number;
-  approvalType: string;
-  approverName: string;
-  status: string;
-  actionAt: string | null;
-  action: string | null;
-  comments: string | null;
-}
-
-export interface DCRCreatorRequest {
-  dcrRequestId: number;
-  referenceNumber: string;
-  requestDate: string;
-  requestType: string;
-  standard: string;
-  documentTypeName: string;
-  documentNo: string | null;
-  documentTitle: string | null;
-  departmentName: string;
-  creatorName?: string | null;
-  rejectionReason?: string | null;
-  approvalMatrixVersion?: number | null;
-  currentApproverName?: string | null;
-  currentRevisionNumber?: number | null;
-  newRevisionNumber?: number | null;
-  processOwnerName?: string | null;
-  descriptionBeforechange?: string | null;
-  descriptionAfterchange?: string | null;
-  reasonforchange?: string | null;
-  effectiveDateofImplementation?: string | null;
-  approvalDate?: string | null;
-  overallStatus: string;
-  currentStageOrder: number | null;
-  currentApprovalType: string | null;
-  totalApprovalLevels: number;
-  completedApprovalLevels: number;
-  createdAt: string;
-  approvalStages: DCRCreatorApprovalStage[];
-}
-
-export interface DCRCreatorResponse {
-  success: boolean;
-  count: number;
-  data: DCRCreatorRequest[];
-}
-
 @Injectable({
   providedIn: 'root'
 })
@@ -211,8 +176,6 @@ export class DcrService {
 
   constructor(private http: HttpClient) {}
 
-  // Create a new Document Change Request
-  // FormData supports normal fields and file upload.
   // Create a new Document Change Request.
   createDCR(
     request: DCRCreateRequest
@@ -300,18 +263,21 @@ export class DcrService {
     );
   }
 
+  // Get pending and previously actioned DCRs.
   getPendingDCRs(): Observable<DCRPendingResponse> {
     return this.http.get<DCRPendingResponse>(
       `${this.apiUrl}/DCRPending`
     );
   }
 
+  // Get DCRs raised by the logged-in creator.
   getMyDCRs(): Observable<DCRCreatorResponse> {
     return this.http.get<DCRCreatorResponse>(
       `${this.apiUrl}/DCR/MyRequests`
     );
   }
 
+  // Approve or reject an individual DCR.
   approveOrRejectDCR(
     dcrRequestId: number,
     request: DCRApprovalRequest
@@ -322,6 +288,7 @@ export class DcrService {
     );
   }
 
+  // Approve multiple DCRs.
   bulkApproveDCR(
     request: BulkDCRApprovalRequest
   ): Observable<BulkDCRApprovalResponse> {
@@ -331,6 +298,7 @@ export class DcrService {
     );
   }
 
+  // Download the uploaded DCR attachment.
   getDCRAttachment(
     dcrRequestId: number
   ): Observable<Blob> {
@@ -343,7 +311,6 @@ export class DcrService {
   }
 
   // Download the generated DCR form PDF.
-  // This is separate from the uploaded attachment.
   getDCRPdf(
     dcrRequestId: number
   ): Observable<Blob> {

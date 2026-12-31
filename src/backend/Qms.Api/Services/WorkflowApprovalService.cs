@@ -111,7 +111,16 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "This DCR is no longer awaiting approval.");
             }
 
-            // 6. Retrieve workflow instance.
+            // 6. Retrieve configured Department Head.
+            int? departmentHeadUserId =
+                await _context.QMSDepartments
+                    .AsNoTracking()
+                    .Where(d =>
+                        d.DepartmentId == dcr.DepartmentId)
+                    .Select(d => d.DepartmentHeadUserId)
+                    .FirstOrDefaultAsync();
+
+            // 7. Retrieve workflow instance.
             var workflow = await _context.WorkFlowInstances
                 .FirstOrDefaultAsync(w =>
                     w.DCRRequestId == dcrRequestId);
@@ -128,7 +137,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "This workflow is already completed.");
             }
 
-            // 7. Retrieve workflow stages in sequence.
+            // 8. Retrieve workflow stages in sequence.
             var stages = await _context.WorkflowStages
                 .Include(s => s.DepartmentApprovalLevel)
                     .ThenInclude(level =>
@@ -143,7 +152,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "No workflow stages were found.");
             }
 
-            // 8. Find the currently active stage.
+            // 9. Find the currently active stage.
             var activeStages = stages
                 .Where(s => s.Status == "InProgress")
                 .ToList();
@@ -167,14 +176,14 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "Previous approval stages are not completed.");
             }
 
-            // 9. Verify assigned approver.
+            // 10. Verify assigned approver.
             if (currentStage.ApproverId != approver.Id)
             {
                 throw new UnauthorizedAccessException(
                     "You are not the assigned approver for the current stage.");
             }
 
-            // 10. Identify the current approval type.
+            // 11. Identify the current approval type.
             string approvalType =
                 currentStage.DepartmentApprovalLevel?.ApprovalType
                 ?? string.Empty;
@@ -191,7 +200,24 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     "Department",
                     StringComparison.OrdinalIgnoreCase);
 
-            // 11. Find the next pending stage.
+            // 12. Identify the configured Department Head.
+            bool isCorrectDepartmentHead =
+                isDepartmentStage &&
+                departmentHeadUserId.HasValue &&
+                currentStage.ApproverId == departmentHeadUserId.Value;
+
+            // Check whether the configured Department Head
+            // exists anywhere in the workflow stages.
+            bool hasDepartmentHeadStage =
+                departmentHeadUserId.HasValue &&
+                stages.Any(s =>
+                    string.Equals(
+                        s.DepartmentApprovalLevel?.ApprovalType,
+                        "Department",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    s.ApproverId == departmentHeadUserId.Value);
+
+            // 13. Find the next pending stage.
             var nextStage = stages
                 .Where(s =>
                     s.StageOrder > currentStage.StageOrder &&
@@ -199,7 +225,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 .OrderBy(s => s.StageOrder)
                 .FirstOrDefault();
 
-            // 12. Validate the effective date.
+            // 14. Validate Effective Date and Approval Date.
             if (isQmsFinalStage)
             {
                 // QMSFinal must be the last approval stage.
@@ -209,21 +235,51 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                         "QMS Final approval must be the last workflow stage.");
                 }
 
-                // Effective date is mandatory only for QMSFinal approval.
+                // Effective Date is mandatory for QMS Final approval.
                 if (action == "Approved" &&
                     !request.EffectiveDateofImplementation.HasValue)
                 {
                     throw new InvalidOperationException(
                         "Effective Date of Implementation is required for QMS Final approval.");
                 }
+
+                if (action == "Approved")
+                {
+                    if (!hasDepartmentHeadStage &&
+                        !request.ApprovalDate.HasValue)
+                    {
+                        throw new InvalidOperationException(
+                            "Approval Date is required for QMS Final approval because no Department Head approval stage exists.");
+                    }
+
+                    if (hasDepartmentHeadStage &&
+                        !dcr.ApprovalDate.HasValue)
+                    {
+                        throw new InvalidOperationException(
+                            "Department Head Approval Date is missing. Please verify the Department Head approval workflow.");
+                    }
+
+                    if (hasDepartmentHeadStage &&
+                        request.ApprovalDate.HasValue)
+                    {
+                        throw new InvalidOperationException(
+                            "Approval Date has already been handled by the Department Head approval stage.");
+                    }
+                }
             }
             else
             {
-                // Other approval stages must not submit an effective date.
+                // Other approval stages must not submit these dates.
                 if (request.EffectiveDateofImplementation.HasValue)
                 {
                     throw new InvalidOperationException(
                         "Only QMS Final approval can provide the Effective Date of Implementation.");
+                }
+
+                if (request.ApprovalDate.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Only QMS Final approval can manually provide the Approval Date.");
                 }
 
                 // The final workflow stage must be QMSFinal.
@@ -234,18 +290,11 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 }
             }
 
-            // 13. Identify the correct Department Head.
-            bool isCorrectDepartmentHead =
-                isDepartmentStage &&
-                currentStage.DepartmentApprovalLevel?
-                    .DepartmentApprovalMapping?.DepartmentId
-                    == dcr.DepartmentId;
-
-            // 14. Update current workflow stage.
+            // 15. Update current workflow stage.
             currentStage.Status = action;
             currentStage.ActionTakenAt = indiaTime;
 
-            // 15. Record approval/rejection history.
+            // 16. Record approval/rejection history.
             var workflowAction = new WorkflowAction
             {
                 WorkflowStageId = currentStage.Id,
@@ -259,7 +308,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             _context.WorkflowActions.Add(workflowAction);
 
-            // 16. Handle rejection.
+            // 17. Handle rejection.
             if (action == "Rejected")
             {
                 dcr.Status = "Rejected";
@@ -299,21 +348,30 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 return;
             }
 
-            // 17. Save ApprovalDate only for the correct Department Head.
+            // 18. Automatically save Approval Date when
+            // the configured Department Head approves.
             if (isCorrectDepartmentHead &&
                 dcr.ApprovalDate == null)
             {
                 dcr.ApprovalDate = indiaDate;
             }
 
-            // 18. Save EffectiveDate only for QMS Final approval.
+            // If no Department Head stage exists,
+            // QMS Final manually supplies Approval Date.
+            if (isQmsFinalStage &&
+                !hasDepartmentHeadStage)
+            {
+                dcr.ApprovalDate = request.ApprovalDate!.Value;
+            }
+
+            // 19. Save Effective Date only for QMS Final approval.
             if (isQmsFinalStage)
             {
                 dcr.EffectiveDateofImplementation =
                     request.EffectiveDateofImplementation!.Value;
             }
 
-            // 19. Activate the next approval stage if one exists.
+            // 20. Activate the next approval stage if one exists.
             if (nextStage != null)
             {
                 nextStage.Status = "InProgress";
@@ -342,11 +400,11 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 return;
             }
 
-            // 20. All approval stages are complete.
+            // 21. All approval stages are complete.
             // Perform the final document operation.
             await FinalizeDCRAsync(dcr, indiaTime);
 
-            // 21. Complete workflow and DCR.
+            // 22. Complete workflow and DCR.
             dcr.Status = "Approved";
             dcr.FinalizedAt = indiaTime;
             dcr.UpdatedAt = indiaTime;
@@ -368,6 +426,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 Document Number: {dcr.DocumentNo}
                 Document Title: {dcr.DocumentTitle}
                 Final Approved By: {approver.FullName}
+                Approval Date: {dcr.ApprovalDate?.ToString("dd-MM-yyyy") ?? "Not available"}
                 Effective Date: {dcr.EffectiveDateofImplementation?.ToString("dd-MM-yyyy") ?? "Not applicable"}
 
                 The document has been finalized in the QMS application.
@@ -414,7 +473,10 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                     Action = "Approved",
                     Comments = null,
                     EffectiveDateofImplementation =
-                        item.EffectiveDateofImplementation
+                        item.EffectiveDateofImplementation,
+
+                    // Pass manual Approval Date when supplied.
+                    ApprovalDate = item.ApprovalDate
                 };
 
                 // Reuse the existing approval workflow.
@@ -544,10 +606,7 @@ public class WorkflowApprovalService : IWorkflowApprovalService
                 Title = dcr.DocumentTitle,
                 DocumentTypeId = dcr.DocumentTypeId,
                 DepartmentId = dcr.DepartmentId,
-
-                // Save the selected Standard into Master List.
                 Standard = dcr.Standard.Trim(),
-
                 RetentionPeriod = null,
                 Status = "Active",
                 ObseleteDate = null
@@ -626,8 +685,6 @@ public class WorkflowApprovalService : IWorkflowApprovalService
             };
 
             _context.DocumentRevisions.Add(newRevision);
-
-            // Standard remains unchanged during Revision.
         }
 
         // OBSOLETE
@@ -659,8 +716,6 @@ public class WorkflowApprovalService : IWorkflowApprovalService
 
             document.ObseleteDate =
                 DateOnly.FromDateTime(indiaTime);
-
-            // Standard remains unchanged during Obsolete.
         }
         else
         {

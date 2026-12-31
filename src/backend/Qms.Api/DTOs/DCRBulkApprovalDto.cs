@@ -13,6 +13,8 @@ public class BulkDCRApprovalItemDto
     // Required for QMS Final approval.
     // Not required for other approval stages.
     public DateOnly? EffectiveDateofImplementation { get; set; }
+
+    public DateOnly? ApprovalDate{ get; set; }
 }
 
 public class BulkDCRApprovalResultDto

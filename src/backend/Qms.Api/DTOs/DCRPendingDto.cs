@@ -25,6 +25,10 @@ public class DCRPendingDto
     public string? ProcessOwnerName { get; set; }
     public DateOnly? ApprovalDate { get; set; }
 
+    // True when the workflow has no Department Head approval stage.
+    // In that case, QMS Final must enter Approval Date manually.
+    public bool RequiresManualApprovalDate { get; set; }
+
     public string? DescriptionBeforechange { get; set; }
     public string? DescriptionAfterchange { get; set; }
     public string? Reasonforchange { get; set; }

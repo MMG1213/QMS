@@ -42,7 +42,11 @@
   <!-- ERROR MESSAGE -->
   <div
     class="alert error-alert"
-    *ngIf="errorMessage && !showDcrModal && !showEffectiveDatePopup && !showBulkApprovalModal"
+    *ngIf="errorMessage &&
+      !showDcrModal &&
+      !showEffectiveDatePopup &&
+      !showApprovalDatePopup &&
+      !showBulkApprovalModal"
     role="alert">
 
     <span class="alert-icon">!</span>
@@ -150,7 +154,9 @@
             <input
               type="checkbox"
               [checked]="isAllVisibleSelected"
-              [disabled]="selectableDCRs.length === 0 || isBulkSubmitting || isSubmitting"
+              [disabled]="selectableDCRs.length === 0 ||
+                isBulkSubmitting ||
+                isSubmitting"
               (change)="toggleSelectAll($any($event.target).checked)">
 
             <span>Select All Pending</span>
@@ -168,7 +174,9 @@
           <button
             type="button"
             class="bulk-approve-btn"
-            [disabled]="selectedPendingDCRs.length === 0 || isBulkSubmitting || isSubmitting"
+            [disabled]="selectedPendingDCRs.length === 0 ||
+              isBulkSubmitting ||
+              isSubmitting"
             (click)="openBulkApproval()">
 
             <span *ngIf="!isBulkSubmitting">✓</span>
@@ -517,6 +525,7 @@
               </td>
             </tr>
 
+            <!-- EFFECTIVE DATE -->
             <tr>
               <th>Effective Date of Implementation</th>
 
@@ -573,8 +582,10 @@
               </td>
             </tr>
 
+            <!-- PROCESS OWNER AND APPROVAL DATE -->
             <tr>
               <th>Process Owner</th>
+
               <td>
                 <input
                   type="text"
@@ -584,12 +595,49 @@
               </td>
 
               <th>Approval Date</th>
+
               <td>
-                <input
-                  type="date"
-                  [value]="dcr.approvalDate || ''"
-                  readonly
-                  class="readonly-field">
+
+                <!-- MANUAL APPROVAL DATE:
+                     Only QMS Final + no Department Head stage -->
+                <ng-container *ngIf="requiresManualApprovalDate(dcr); else readonlyApprovalDate">
+
+                  <input
+                    *ngIf="canTakeAction(dcr)"
+                    type="date"
+                    [(ngModel)]="dcr.approvalDateInput"
+                    [name]="'approvalDate_' + dcr.dcrRequestId"
+                    [disabled]="isSubmitting || isBulkSubmitting"
+                    required>
+
+                  <input
+                    *ngIf="!canTakeAction(dcr)"
+                    type="date"
+                    [value]="dcr.approvalDate || ''"
+                    readonly
+                    class="readonly-field">
+
+                  <small
+                    *ngIf="canTakeAction(dcr)"
+                    class="required">
+
+                    Required for final approval.
+
+                  </small>
+
+                </ng-container>
+
+                <!-- AUTOMATIC / READ-ONLY APPROVAL DATE -->
+                <ng-template #readonlyApprovalDate>
+
+                  <input
+                    type="date"
+                    [value]="dcr.approvalDate || ''"
+                    readonly
+                    class="readonly-field">
+
+                </ng-template>
+
               </td>
             </tr>
 
@@ -689,17 +737,23 @@
                 <button
                   type="button"
                   class="decision-btn accept-decision"
-                  [class.is-loading]="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'"
+                  [class.is-loading]="isSubmitting &&
+                    submittingDcrId === dcr.dcrRequestId &&
+                    submittingAction === 'Approved'"
                   [disabled]="isSubmitting || isBulkSubmitting"
                   (click)="acceptDCR(dcr)">
 
                   <span
-                    *ngIf="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'"
+                    *ngIf="isSubmitting &&
+                      submittingDcrId === dcr.dcrRequestId &&
+                      submittingAction === 'Approved'"
                     class="button-spinner">
                   </span>
 
                   {{
-                    isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Approved'
+                    isSubmitting &&
+                    submittingDcrId === dcr.dcrRequestId &&
+                    submittingAction === 'Approved'
                       ? 'Submitting...'
                       : 'Accept'
                   }}
@@ -755,12 +809,16 @@
                     (click)="rejectDCR(dcr)">
 
                     <span
-                      *ngIf="isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Rejected'"
+                      *ngIf="isSubmitting &&
+                        submittingDcrId === dcr.dcrRequestId &&
+                        submittingAction === 'Rejected'"
                       class="button-spinner">
                     </span>
 
                     {{
-                      isSubmitting && submittingDcrId === dcr.dcrRequestId && submittingAction === 'Rejected'
+                      isSubmitting &&
+                      submittingDcrId === dcr.dcrRequestId &&
+                      submittingAction === 'Rejected'
                         ? 'Submitting...'
                         : 'Confirm Rejection'
                     }}
@@ -934,11 +992,43 @@
 
             </div>
 
+            <!-- APPROVAL DATE REQUIRED ONLY WHEN NO HEAD STAGE -->
+            <div
+              *ngIf="requiresManualApprovalDate(dcr)"
+              class="bulk-date-input">
+
+              <label [for]="'bulkApprovalDate_' + dcr.dcrRequestId">
+
+                Approval Date
+                <span class="required">*</span>
+
+              </label>
+
+              <input
+                type="date"
+                [id]="'bulkApprovalDate_' + dcr.dcrRequestId"
+                [(ngModel)]="bulkApprovalDates[dcr.dcrRequestId]"
+                [name]="'bulkApprovalDate_' + dcr.dcrRequestId"
+                [disabled]="isBulkSubmitting"
+                required>
+
+            </div>
+
+            <!-- DEPARTMENT APPROVAL NOTE -->
             <div
               *ngIf="!isQmsFinal(dcr)"
               class="bulk-date-note">
 
-              No effective date required at this approval stage.
+              No effective date or manual approval date required at this approval stage.
+
+            </div>
+
+            <!-- QMS FINAL WITH AUTOMATIC APPROVAL DATE -->
+            <div
+              *ngIf="isQmsFinal(dcr) && !requiresManualApprovalDate(dcr)"
+              class="bulk-date-note">
+
+              Approval Date is managed automatically through the Department Head approval.
 
             </div>
 
@@ -990,11 +1080,11 @@
       class="validation-popup"
       role="alertdialog"
       aria-modal="true"
-      aria-labelledby="validation-title">
+      aria-labelledby="effective-validation-title">
 
       <div class="popup-warning-icon">!</div>
 
-      <h3 id="validation-title">
+      <h3 id="effective-validation-title">
         Effective Date Required
       </h3>
 
@@ -1007,6 +1097,42 @@
         type="button"
         class="popup-ok-btn"
         (click)="closeEffectiveDatePopup()">
+
+        OK
+
+      </button>
+
+    </div>
+
+  </div>
+
+  <!-- APPROVAL DATE VALIDATION POPUP -->
+  <div
+    class="popup-overlay"
+    *ngIf="showApprovalDatePopup">
+
+    <div
+      class="validation-popup"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="approval-validation-title">
+
+      <div class="popup-warning-icon">!</div>
+
+      <h3 id="approval-validation-title">
+        Approval Date Required
+      </h3>
+
+      <p>
+        Please select the Approval Date before approving this DCR.
+        This is required because the workflow does not contain a
+        Department Head approval stage.
+      </p>
+
+      <button
+        type="button"
+        class="popup-ok-btn"
+        (click)="closeApprovalDatePopup()">
 
         OK
 

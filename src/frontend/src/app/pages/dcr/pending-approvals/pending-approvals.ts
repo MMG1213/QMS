@@ -1,4 +1,3 @@
-
 import {
   Component,
   OnInit,
@@ -42,8 +41,9 @@ export class PendingApprovals implements OnInit, OnDestroy {
   isBulkSubmitting = false;
   showBulkApprovalModal = false;
 
-  // Separate effective date for every selected DCR.
+  // Separate dates for every selected DCR.
   bulkEffectiveDates: { [dcrId: number]: string } = {};
+  bulkApprovalDates: { [dcrId: number]: string } = {};
 
   isLoading = false;
   isSubmitting = false;
@@ -51,7 +51,9 @@ export class PendingApprovals implements OnInit, OnDestroy {
   errorMessage = '';
   successMessage = '';
 
+  // DATE VALIDATION POPUPS
   showEffectiveDatePopup = false;
+  showApprovalDatePopup = false;
 
   rejectingDcrId: number | null = null;
   rejectionComments = '';
@@ -190,8 +192,17 @@ export class PendingApprovals implements OnInit, OnDestroy {
               ...dcr,
               status: dcr.status || 'Pending',
               canTakeAction: dcr.canTakeAction === true,
+
+              // Existing saved values populate the inputs.
               effectiveDateInput:
-                dcr.effectiveDateofImplementation || ''
+                dcr.effectiveDateofImplementation || '',
+
+              approvalDateInput:
+                dcr.approvalDate || '',
+
+              // Default safely if an older backend response omits this.
+              requiresManualApprovalDate:
+                dcr.requiresManualApprovalDate === true
             }));
 
             // Remove selections for DCRs that are no longer eligible.
@@ -296,6 +307,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
     this.selectedDcrIds = [];
     this.bulkEffectiveDates = {};
+    this.bulkApprovalDates = {};
     this.errorMessage = '';
   }
 
@@ -311,6 +323,9 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
     this.selectedDcr.effectiveDateInput =
       this.selectedDcr.effectiveDateofImplementation || '';
+
+    this.selectedDcr.approvalDateInput =
+      this.selectedDcr.approvalDate || '';
 
     document.body.style.overflow = 'hidden';
   }
@@ -336,6 +351,13 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
     return dcr.currentApprovalType?.trim().toLowerCase()
       === 'qmsfinal';
+  }
+
+  // CHECK WHETHER APPROVAL DATE MUST BE ENTERED MANUALLY
+  requiresManualApprovalDate(dcr: DCRPending): boolean {
+
+    return this.isQmsFinal(dcr) &&
+      dcr.requiresManualApprovalDate === true;
   }
 
   // CHECK WHETHER CURRENT USER CAN TAKE ACTION
@@ -366,6 +388,11 @@ export class PendingApprovals implements OnInit, OnDestroy {
     this.showEffectiveDatePopup = false;
   }
 
+  // CLOSE APPROVAL DATE VALIDATION POPUP
+  closeApprovalDatePopup(): void {
+    this.showApprovalDatePopup = false;
+  }
+
   // ACCEPT ONE DCR
   acceptDCR(dcr: DCRPending): void {
 
@@ -378,15 +405,31 @@ export class PendingApprovals implements OnInit, OnDestroy {
     }
 
     let effectiveDate: string | null = null;
+    let approvalDate: string | null = null;
 
     if (this.isQmsFinal(dcr)) {
 
-      effectiveDate = dcr.effectiveDateInput?.trim() || null;
+      effectiveDate =
+        dcr.effectiveDateInput?.trim() || null;
 
       if (!effectiveDate) {
         this.errorMessage = '';
         this.showEffectiveDatePopup = true;
         return;
+      }
+
+      // Approval Date is manually entered only when
+      // the workflow has no Department Head approval stage.
+      if (this.requiresManualApprovalDate(dcr)) {
+
+        approvalDate =
+          dcr.approvalDateInput?.trim() || null;
+
+        if (!approvalDate) {
+          this.errorMessage = '';
+          this.showApprovalDatePopup = true;
+          return;
+        }
       }
     }
 
@@ -402,7 +445,8 @@ export class PendingApprovals implements OnInit, OnDestroy {
       dcr,
       'Approved',
       null,
-      effectiveDate
+      effectiveDate,
+      approvalDate
     );
   }
 
@@ -459,6 +503,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
       dcr,
       'Rejected',
       comments,
+      null,
       null
     );
   }
@@ -480,21 +525,33 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
     this.errorMessage = '';
 
-    // QMS Final requires a date for every selected DCR.
-    const requiresEffectiveDates = selected.some(dcr =>
+    // Check whether at least one selected DCR is at QMS Final.
+    const hasQmsFinal = selected.some(dcr =>
       this.isQmsFinal(dcr)
     );
 
-    if (requiresEffectiveDates) {
+    if (hasQmsFinal) {
 
       this.bulkEffectiveDates = {};
+      this.bulkApprovalDates = {};
 
       selected.forEach(dcr => {
 
-        this.bulkEffectiveDates[dcr.dcrRequestId] =
-          dcr.effectiveDateInput ||
-          dcr.effectiveDateofImplementation ||
-          '';
+        if (this.isQmsFinal(dcr)) {
+
+          this.bulkEffectiveDates[dcr.dcrRequestId] =
+            dcr.effectiveDateInput ||
+            dcr.effectiveDateofImplementation ||
+            '';
+
+          if (this.requiresManualApprovalDate(dcr)) {
+
+            this.bulkApprovalDates[dcr.dcrRequestId] =
+              dcr.approvalDateInput ||
+              dcr.approvalDate ||
+              '';
+          }
+        }
       });
 
       this.showBulkApprovalModal = true;
@@ -522,6 +579,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
     this.showBulkApprovalModal = false;
     this.bulkEffectiveDates = {};
+    this.bulkApprovalDates = {};
 
     document.body.style.overflow = '';
   }
@@ -541,15 +599,28 @@ export class PendingApprovals implements OnInit, OnDestroy {
       return;
     }
 
-    // Every QMS Final DCR must have its own effective date.
-    const missingDate = selected.find(dcr =>
+    // Every QMS Final DCR must have its own Effective Date.
+    const missingEffectiveDate = selected.find(dcr =>
       this.isQmsFinal(dcr) &&
       !this.bulkEffectiveDates[dcr.dcrRequestId]?.trim()
     );
 
-    if (missingDate) {
+    if (missingEffectiveDate) {
       this.errorMessage =
-        `Please select the effective date for ${missingDate.referenceNumber}.`;
+        `Please select the effective date for ${missingEffectiveDate.referenceNumber}.`;
+      return;
+    }
+
+    // Approval Date is additionally required only when
+    // that DCR has no Department Head approval stage.
+    const missingApprovalDate = selected.find(dcr =>
+      this.requiresManualApprovalDate(dcr) &&
+      !this.bulkApprovalDates[dcr.dcrRequestId]?.trim()
+    );
+
+    if (missingApprovalDate) {
+      this.errorMessage =
+        `Please select the approval date for ${missingApprovalDate.referenceNumber}.`;
       return;
     }
 
@@ -587,6 +658,13 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
         item.effectiveDateofImplementation =
           this.bulkEffectiveDates[dcr.dcrRequestId];
+
+        // Send Approval Date only when manual entry is required.
+        if (this.requiresManualApprovalDate(dcr)) {
+
+          item.approvalDate =
+            this.bulkApprovalDates[dcr.dcrRequestId];
+        }
       }
 
       return item;
@@ -645,6 +723,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
 
             this.selectedDcrIds = [];
             this.bulkEffectiveDates = {};
+            this.bulkApprovalDates = {};
             this.showBulkApprovalModal = false;
 
             document.body.style.overflow = '';
@@ -688,7 +767,8 @@ export class PendingApprovals implements OnInit, OnDestroy {
     dcr: DCRPending,
     action: 'Approved' | 'Rejected',
     comments: string | null,
-    effectiveDate: string | null
+    effectiveDate: string | null,
+    approvalDate: string | null
   ): void {
 
     if (this.isSubmitting || this.isBulkSubmitting) {
@@ -706,6 +786,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
       action: 'Approved' | 'Rejected';
       comments: string | null;
       effectiveDateofImplementation?: string;
+      approvalDate?: string;
     } = {
       action,
       comments
@@ -717,6 +798,16 @@ export class PendingApprovals implements OnInit, OnDestroy {
       effectiveDate
     ) {
       request.effectiveDateofImplementation = effectiveDate;
+    }
+
+    // Send Approval Date only for QMS Final workflows
+    // without a Department Head approval stage.
+    if (
+      action === 'Approved' &&
+      this.requiresManualApprovalDate(dcr) &&
+      approvalDate
+    ) {
+      request.approvalDate = approvalDate;
     }
 
     this.dcrService.approveOrRejectDCR(
@@ -1001,7 +1092,7 @@ export class PendingApprovals implements OnInit, OnDestroy {
     }, 6000);
   }
 
-  private clearSuccessMessage(): void {
+  clearSuccessMessage(): void {
 
     if (this.successTimer) {
       clearTimeout(this.successTimer);
