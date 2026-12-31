@@ -703,3 +703,20 @@
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
+
+.dcr-table .readonly-field,
+.dcr-table input[readonly],
+.dcr-table textarea[readonly],
+.dcr-table input:disabled,
+.dcr-table select:disabled,
+.dcr-table textarea:disabled {
+  background: #e3e7ec !important;
+  border-color: #c5ccd5 !important;
+  color: #596579 !important;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.dcr-table input[readonly]::placeholder,
+.dcr-table input:disabled::placeholder {
+  color: #778397;
+}

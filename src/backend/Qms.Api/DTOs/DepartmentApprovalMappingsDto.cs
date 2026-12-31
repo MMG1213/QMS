@@ -79,3 +79,7 @@ public class ApprovalMappingEmployeeDto
     public string Role { get; set; } = string.Empty;
     public int? DepartmentId { get; set; }
 }
+public class SetDepartmentApprovalMappingStatusDto
+{
+    public bool IsActive { get; set; }
+}

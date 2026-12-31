@@ -24,6 +24,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   isLoading = true;
   isSaving = false;
   isUploading = false;
+  isSavingDetails = false;
+  isEditingDetails = false;
+  detailsDraft = { fullName: '', employeeId: '',email: '' };
   errorMessage = '';
   successMessage = '';
 
@@ -59,6 +62,11 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         console.log('[MyProfile] API response:', profile);
 
         this.profile = profile;
+        this.detailsDraft = {
+          fullName: profile.fullName || '',
+          employeeId: profile.employeeId || '',
+          email: profile.email || ''
+        };
         this.inAppNotifications = profile.inAppNotifications;
         this.selectedTheme = this.isTheme(profile.theme)
           ? profile.theme
@@ -91,6 +99,79 @@ export class MyProfileComponent implements OnInit, OnDestroy {
 
       complete: () => {
         console.log('[MyProfile] API subscription completed');
+      }
+    });
+  }
+
+  startEditingDetails(): void {
+    if (!this.profile) return;
+
+    this.detailsDraft = {
+      fullName: this.profile.fullName || '',
+      employeeId: this.profile.employeeId || '',
+      email: this.profile.email || ''
+    };
+
+    this.isEditingDetails = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+  }
+
+  cancelEditingDetails(): void {
+    if (!this.profile) return;
+
+    this.detailsDraft = {
+      fullName: this.profile.fullName || '',
+      employeeId: this.profile.employeeId || '',
+      email: this.profile.email || ''
+    };
+
+    this.isEditingDetails = false;
+    this.errorMessage = '';
+  }
+
+  saveDetails(): void {
+    const fullName = this.detailsDraft.fullName.trim();
+    const employeeId = this.detailsDraft.employeeId.trim();
+    const email = this.detailsDraft.email.trim().toLowerCase();
+    if (!fullName || fullName.length > 150) {
+      this.errorMessage = 'Enter your full name (maximum 150 characters).';
+      return;
+    }
+    if (!employeeId) {
+      this.errorMessage = 'Enter your employee ID.';
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 256) {
+      this.errorMessage = 'Enter a valid email address.';
+      return;
+    }
+    if (this.isSavingDetails) return;
+
+    this.isSavingDetails = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.profileService.updateDetails({ fullName, email }).subscribe({
+      next: response => {
+        if (this.profile) {
+          this.profile.fullName = fullName;
+          this.profile.employeeId = employeeId;
+          this.profile.email = email;
+        }
+        this.detailsDraft = {
+          fullName,
+          employeeId: this.profile?.employeeId || this.detailsDraft.employeeId,
+          email
+        };
+        this.isEditingDetails = false;
+        this.isSavingDetails = false;
+        this.successMessage = response?.message || 'Profile information updated successfully.';
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        this.isSavingDetails = false;
+        this.errorMessage = error?.error?.message || 'Unable to update your profile information.';
+        this.cdr.detectChanges();
       }
     });
   }

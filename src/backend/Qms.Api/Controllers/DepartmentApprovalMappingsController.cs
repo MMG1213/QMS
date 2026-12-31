@@ -90,7 +90,7 @@ public class DepartmentApprovalMappingsController : ControllerBase
                 configVersion = result.ConfigVersion
             });
     }
-
+        
     [HttpPut("{id:int}")]
     [Authorize(Roles = "QMS Admin")]
     public async Task<IActionResult> Update(
@@ -102,7 +102,13 @@ public class DepartmentApprovalMappingsController : ControllerBase
             ?? User.FindFirst(ClaimTypes.Name)?.Value;
 
         if (string.IsNullOrWhiteSpace(employeeId))
-            return Unauthorized(new { message = "Employee ID claim missing." });
+        {
+            return Unauthorized(new
+            {
+                success = false,
+                message = "Employee ID claim missing."
+            });
+        }
 
         var result = await _service.UpdateAsync(
             id,
@@ -110,9 +116,40 @@ public class DepartmentApprovalMappingsController : ControllerBase
             employeeId);
 
         if (!result.Success)
-            return BadRequest(new { message = result.Message });
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = result.Message
+            });
+        }
 
-        return Ok(new { message = result.Message });
+        return Ok(new
+        {
+            success = true,
+            message = result.Message,
+            mappingId = id,
+            isActive = dto.IsActive
+        });
+    }
+
+    [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = "QMS Admin")]
+    public async Task<IActionResult> SetStatus(
+        int id,
+        [FromBody] SetDepartmentApprovalMappingStatusDto dto)
+    {
+        var employeeId = User.FindFirst("employeeId")?.Value
+            ?? User.FindFirst(ClaimTypes.Name)?.Value;
+
+        if (string.IsNullOrWhiteSpace(employeeId))
+            return Unauthorized(new { success = false, message = "Employee ID claim missing." });
+
+        var result = await _service.SetStatusAsync(id, dto.IsActive, employeeId);
+        if (!result.Success)
+            return BadRequest(new { success = false, message = result.Message });
+
+        return Ok(new { success = true, message = result.Message, mappingId = id, isActive = dto.IsActive });
     }
 
     [HttpDelete("{id:int}")]

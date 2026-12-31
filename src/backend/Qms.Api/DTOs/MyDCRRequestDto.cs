@@ -20,6 +20,30 @@ public class MyDCRRequestDto
 
     public string DepartmentName { get; set; } = string.Empty;
 
+    public string? CreatorName { get; set; }
+
+    public string? RejectionReason { get; set; }
+
+    public int? ApprovalMatrixVersion { get; set; }
+
+    public string? CurrentApproverName { get; set; }
+
+    public int? CurrentRevisionNumber { get; set; }
+
+    public int? NewRevisionNumber { get; set; }
+
+    public string? ProcessOwnerName { get; set; }
+
+    public string? DescriptionBeforechange { get; set; }
+
+    public string? DescriptionAfterchange { get; set; }
+
+    public string? Reasonforchange { get; set; }
+
+    public DateOnly? EffectiveDateofImplementation { get; set; }
+
+    public DateOnly? ApprovalDate { get; set; }
+
     public string OverallStatus { get; set; } = string.Empty;
 
     public int? CurrentStageOrder { get; set; }

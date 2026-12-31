@@ -92,6 +92,18 @@ export interface DCRCreatorRequest {
   documentNo: string | null;
   documentTitle: string | null;
   departmentName: string;
+  creatorName?: string | null;
+  rejectionReason?: string | null;
+  approvalMatrixVersion?: number | null;
+  currentApproverName?: string | null;
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+  processOwnerName?: string | null;
+  descriptionBeforechange?: string | null;
+  descriptionAfterchange?: string | null;
+  reasonforchange?: string | null;
+  effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
   overallStatus: string;
   currentStageOrder: number | null;
   currentApprovalType: string | null;
@@ -163,6 +175,18 @@ export interface DCRCreatorRequest {
   documentNo: string | null;
   documentTitle: string | null;
   departmentName: string;
+  creatorName?: string | null;
+  rejectionReason?: string | null;
+  approvalMatrixVersion?: number | null;
+  currentApproverName?: string | null;
+  currentRevisionNumber?: number | null;
+  newRevisionNumber?: number | null;
+  processOwnerName?: string | null;
+  descriptionBeforechange?: string | null;
+  descriptionAfterchange?: string | null;
+  reasonforchange?: string | null;
+  effectiveDateofImplementation?: string | null;
+  approvalDate?: string | null;
   overallStatus: string;
   currentStageOrder: number | null;
   currentApprovalType: string | null;
@@ -187,12 +211,9 @@ export class DcrService {
 
   constructor(private http: HttpClient) {}
 
-<<<<<<< HEAD
   // Create a new Document Change Request
   // FormData supports normal fields and file upload.
   // Create a new Document Change Request.
-=======
->>>>>>> origin/main
   createDCR(
     request: DCRCreateRequest
   ): Observable<DCRCreateResponse> {

@@ -9,7 +9,6 @@ import { MyProfileComponent } from './pages/my-profile/my-profile';
 import { DcrLayout } from './pages/dcr/dcr-layout/dcr-layout';
 import { DcrDashboard } from './pages/dcr/dcr-dashboard/dcr-dashboard';
 import { RaiseDcr } from './pages/dcr/raise-dcr/raise-dcr';
-import { MyRequests } from './pages/dcr/my-requests/my-requests';
 import { PendingApprovals } from './pages/dcr/pending-approvals/pending-approvals';
 import { DcrDetails } from './pages/dcr/dcr-details/dcr-details';
 
@@ -47,7 +46,7 @@ export const routes: Routes = [
         children: [
           { path: '', component: DcrDashboard },
           { path: 'raise', component: RaiseDcr },
-          { path: 'my-requests', component: MyRequests },
+          { path: 'my-requests', redirectTo: '', pathMatch: 'full' },
           { path: 'pending-approvals', component: PendingApprovals },
           { path: 'details/:id', component: DcrDetails }
         ]

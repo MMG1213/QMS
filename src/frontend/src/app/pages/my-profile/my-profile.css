@@ -43,3 +43,10 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -.03em; }
 .state-card { color: #667085; font-size: 13px; }
 @media (max-width: 850px) { .profile-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .profile-heading { flex-direction: column; } .field-grid { grid-template-columns: 1fr; } .panel { padding: 18px; } .photo-area { align-items: flex-start; } }
+
+.profile-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.profile-input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 10px 12px; border: 1px solid #c8102e; border-radius: 7px; outline: none; color: #344054; background: #fff; font: inherit; font-size: 13px; }
+.profile-input:focus { box-shadow: 0 0 0 3px rgba(200,16,46,.12); }
+.protected-value { background: #eef0f3; border-color: #d9dde3; color: #475467; }
+.details-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }
+@media (max-width: 560px) { .profile-panel-heading { flex-direction: column; } }

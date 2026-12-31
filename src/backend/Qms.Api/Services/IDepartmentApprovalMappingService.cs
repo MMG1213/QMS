@@ -26,5 +26,8 @@ public interface IDepartmentApprovalMappingService
         UpdateDepartmentApprovalMappingDto dto,
         string createdByEmployeeId);
 
+    Task<(bool Success, string Message)> SetStatusAsync(
+        int id, bool isActive, string createdByEmployeeId);
+
     Task<(bool Success, string Message)> DeleteAsync(int id);
 }

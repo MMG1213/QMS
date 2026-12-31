@@ -59,6 +59,49 @@ public sealed class MyProfileController : ControllerBase
         });
     }
 
+    [HttpPut("details")]
+    public async Task<IActionResult> UpdateDetails(
+        [FromBody] UpdateMyProfileDetailsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized();
+
+        var fullName = request.FullName?.Trim();
+        var email = request.Email?.Trim().ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length > 150)
+            return BadRequest(new { message = "Full name is required and must be 150 characters or fewer." });
+
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 256 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(email,
+                @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
+            return BadRequest(new { message = "Enter a valid email address." });
+
+        var user = await _db.AppUsers.SingleOrDefaultAsync(
+            x => x.Id == userId.Value, cancellationToken);
+        if (user is null) return NotFound(new { message = "User was not found." });
+
+        var emailInUse = await _db.AppUsers.AnyAsync(
+            x => x.Id != userId.Value && x.Email.ToLower() == email, cancellationToken);
+        if (emailInUse)
+            return Conflict(new { message = "This email address is already used by another QMS account." });
+
+        user.FullName = fullName;
+        user.Email = email;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "The email address could not be saved because it is already assigned to another account." });
+        }
+
+        return Ok(new { message = "Profile information updated successfully." });
+    }
+
     [HttpGet("preferences")]
     public async Task<IActionResult> GetPreferences()
     {
@@ -173,6 +216,8 @@ public sealed class MyProfileController : ControllerBase
             ? profile.ProfilePhotoContentType!
             : "application/octet-stream";
 
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
         return PhysicalFile(path, contentType);
     }
 

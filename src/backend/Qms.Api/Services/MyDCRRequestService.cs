@@ -58,6 +58,7 @@ public class MyDCRRequestService : IMyDCRRequestService
                 request.CreatedByUserId == currentUserId)
             .Include(request => request.Department)
             .Include(request => request.DocumentType)
+            .Include(request => request.CreatedByUser)
             .OrderByDescending(request => request.CreatedAt)
             .ThenByDescending(request => request.Id)
             .ToListAsync();
@@ -74,8 +75,8 @@ public class MyDCRRequestService : IMyDCRRequestService
         // Retrieve workflow instances for these requests.
         var workflows = await _context.WorkFlowInstances
             .AsNoTracking()
-            .Where(workflow =>
-                requestIds.Contains(workflow.DCRRequestId))
+            .Where(workflow => requestIds.Contains(workflow.DCRRequestId))
+            .Include(workflow => workflow.DepartmentApprovalMapping)
             .ToListAsync();
 
         var workflowIds = workflows
@@ -205,6 +206,30 @@ public class MyDCRRequestService : IMyDCRRequestService
                 DepartmentName =
                     request.Department?.DepartmentName
                     ?? string.Empty,
+
+                CreatorName = request.CreatedByUser?.FullName,
+
+                RejectionReason = request.RejectionReason,
+
+                ApprovalMatrixVersion = workflow?.DepartmentApprovalMapping?.ConfigVersion,
+
+                CurrentApproverName = currentStage?.Approver?.FullName,
+
+                CurrentRevisionNumber = request.CurrentRevisionNumber,
+
+                NewRevisionNumber = request.NewRevisionNumber,
+
+                ProcessOwnerName = request.ProcessOwnerName,
+
+                DescriptionBeforechange = request.DescriptionBeforechange,
+
+                DescriptionAfterchange = request.DescriptionAfterchange,
+
+                Reasonforchange = request.Reasonforchange,
+
+                EffectiveDateofImplementation = request.EffectiveDateofImplementation,
+
+                ApprovalDate = request.ApprovalDate,
 
                 OverallStatus = request.Status,
 
