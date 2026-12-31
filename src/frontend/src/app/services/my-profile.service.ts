@@ -16,6 +16,11 @@ export interface MyProfile {
   theme: 'System' | 'Light' | 'Dark' | string;
 }
 
+export interface UpdateMyProfileDetailsRequest {
+  fullName: string;
+  email: string;
+}
+
 export interface UpdateMyProfilePreferencesRequest {
   inAppNotifications: boolean;
   theme: 'System' | 'Light' | 'Dark';
@@ -28,6 +33,10 @@ export class MyProfileService {
 
   getProfile(): Observable<MyProfile> {
     return this.http.get<MyProfile>(this.apiUrl);
+  }
+
+  updateDetails(request: UpdateMyProfileDetailsRequest): Observable<{ message: string }> {
+    return this.http.put<{ message: string }>(`${this.apiUrl}/details`, request);
   }
 
   updatePreferences(request: UpdateMyProfilePreferencesRequest): Observable<{ message: string }> {

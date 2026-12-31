@@ -1,4 +1,13 @@
 <main class="admin-page">
+  @if (toastMessage) {
+    <div class="app-toast" [class.app-toast-error]="toastType === 'error'"
+      [class.app-toast-success]="toastType === 'success'" role="status" aria-live="polite">
+      <span class="app-toast-icon" aria-hidden="true">{{ toastType === 'success' ? '✓' : '!' }}</span>
+      <span class="app-toast-message">{{ toastMessage }}</span>
+      <button type="button" class="app-toast-close" (click)="dismissToast()" aria-label="Dismiss notification">×</button>
+    </div>
+  }
+
   <header class="page-header">
     <div class="page-heading">
       <p class="eyebrow">MANAGE PERMISSIONS</p>
@@ -838,8 +847,6 @@
         <h2>Department Approval Mapping</h2>
         <p>Create a department workflow in four simple steps.</p>
       </div>
-      @if (approvalMappingsError) { <div class="feedback error" role="alert">{{ approvalMappingsError }}</div> }
-      @if (approvalMappingsSuccess) { <div class="feedback success" role="status">{{ approvalMappingsSuccess }}</div> }
       @if (isLoadingMappingEmployees) { <div class="feedback">Loading employee login IDs…</div> }
       <div class="wizard-progress" aria-label="Approval mapping steps">
         @for (step of [1,2,3,4]; track step) {
@@ -900,7 +907,6 @@
               placeholder="Search by employee name or ID…" [(ngModel)]="finalApproverSearchText"
               [ngModelOptions]="{standalone: true}" autocomplete="off"> }
           @if (selectedFinalApprover(); as selected) { <div class="selected-employee selected-approver-preview"><div class="employee-identity"><strong>{{ selected.employeeId }}</strong><span>{{ selected.fullName }}</span><small>{{ selected.role }}</small></div></div> }</div>
-          @if (editingApprovalMappingId !== null) { <label class="mapping-active-toggle"><input type="checkbox" [(ngModel)]="approvalMappingIsActive" [ngModelOptions]="{standalone: true}"/> Mapping Active</label> }
         }
       </div>
       <div class="wizard-actions">
@@ -967,7 +973,7 @@
       @else { <div class="table-wrapper"><table class="mapping-table"><thead><tr><th>Department</th><th>Version</th><th>DCR Creators</th>@for (levelNumber of mappingApprovalLevelNumbers; track levelNumber) { <th>Approval {{ levelNumber }}</th> }<th>Final Approval</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         @for (mapping of approvalMappings; track mapping.id) { <tr><td><strong>{{ mapping.departmentName }}</strong></td><td>{{ mapping.configVersion }}</td><td><div class="mapping-employee-stack">@for (creator of mapping.dcrCreators; track creator.creatorEmployeeId) { <div class="mapping-employee"><strong>{{ creator.creatorEmployeeName }}</strong><small>{{ creator.creatorEmployeeId }}</small></div> }</div></td>
         @for (levelNumber of mappingApprovalLevelNumbers; track levelNumber) { <td><div class="mapping-employee-stack">@if (approvalLevelForMapping(mapping, levelNumber); as level) { <div class="mapping-employee"><strong>{{ level.approverEmployeeName }}</strong><small>{{ level.approverEmployeeId }} · {{ level.approvalType }}</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td> }
-        <td><div class="mapping-employee-stack">@if (finalApprovalForMapping(mapping); as finalLevel) { <div class="mapping-employee final-approval-employee"><strong>{{ finalLevel.approverEmployeeName }}</strong><small>{{ finalLevel.approverEmployeeId }} · QMS Final</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td><td><span class="status-pill" [class.active-status]="mapping.isActive" [class.inactive-status]="!mapping.isActive">{{ mapping.isActive ? 'Active' : 'Inactive' }}</span></td><td><div class="row-actions"><button type="button" class="primary-button" (click)="editApprovalMapping(mapping)">Edit</button><button type="button" [class.danger-button]="mapping.isActive" [class.success-button]="!mapping.isActive" (click)="toggleApprovalMappingStatus(mapping)">{{ mapping.isActive ? 'Deactivate' : 'Activate' }}</button></div></td></tr> }
+        <td><div class="mapping-employee-stack">@if (finalApprovalForMapping(mapping); as finalLevel) { <div class="mapping-employee final-approval-employee"><strong>{{ finalLevel.approverEmployeeName }}</strong><small>{{ finalLevel.approverEmployeeId }} · QMS Final</small></div> } @else { <span class="mapping-empty-cell">—</span> }</div></td><td><span class="status-pill" [class.active-status]="mapping.isActive" [class.inactive-status]="!mapping.isActive">{{ mapping.isActive ? 'Active' : 'Inactive' }}</span></td><td><div class="row-actions"><button type="button" class="primary-button" (click)="editApprovalMapping(mapping)" [disabled]="isSavingApprovalMapping">Edit</button><button type="button" [disabled]="isSavingApprovalMapping" [class.danger-button]="mapping.isActive" [class.success-button]="!mapping.isActive" (click)="toggleApprovalMappingStatus(mapping)">{{ mapping.isActive ? 'Deactivate' : 'Activate' }}</button></div></td></tr> }
       </tbody></table></div> }
     </section>
   }

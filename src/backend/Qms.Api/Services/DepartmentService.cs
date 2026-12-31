@@ -205,6 +205,20 @@ public class DepartmentService : IDepartmentService
             department.IsActive = isActive;
             department.UpdatedAtUtc = DateTime.UtcNow;
 
+            // A restricted department must never retain an active DCR workflow.
+            if (!isActive)
+            {
+                var activeMappings = await _db.DepartmentApprovalMappings
+                    .Where(mapping => mapping.DepartmentId == department.DepartmentId && mapping.IsActive)
+                    .ToListAsync();
+
+                foreach (var mapping in activeMappings)
+                {
+                    mapping.IsActive = false;
+                    mapping.UpdatedAtUtc = DateTime.UtcNow;
+                }
+            }
+
             await _db.SaveChangesAsync();
         }
 

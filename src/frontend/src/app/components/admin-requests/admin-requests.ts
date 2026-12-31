@@ -159,12 +159,31 @@ export class AdminSignupRequestsComponent implements OnInit {
   isSavingApprovalMapping = false;
   approvalMappingsError = '';
   approvalMappingsSuccess = '';
+  toastMessage = '';
+  toastType: 'success' | 'error' = 'success';
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   selectedMappingDepartmentId = 0;
   selectedCreatorEmployeeIds: string[] = [];
   editingApprovalMappingId: number | null = null;
   approvalMappingIsActive = true;
   approvalMappingApprovalLevels: CreateApprovalLevelDto[] = [];
   readonly approvalTypes = ['Department', 'QMSFinal'];
+
+  private showToast(message: string, type: 'success' | 'error' = 'success'): void {
+    this.toastMessage = message;
+    this.toastType = type;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastMessage = '';
+      this.cdr.detectChanges();
+    }, 4200);
+  }
+
+  dismissToast(): void {
+    this.toastMessage = '';
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
 
   // Simple approval-mapping wizard state
   approvalWizardStep = 1;
@@ -193,22 +212,24 @@ export class AdminSignupRequestsComponent implements OnInit {
   goToApprovalWizardStep(step: number): void {
     if (step < 1 || step > 4 || this.isSavingApprovalMapping || this.isLoadingMappingEmployees) return;
     if (step > 1 && this.selectedMappingDepartmentId <= 0) {
-      this.approvalMappingsError = 'Choose a department first.';
+      this.showToast('Choose a department first.', 'error');
       this.approvalWizardStep = 1;
       return;
     }
     if (step > 2 && !this.selectedCreatorEmployeeIds.length) {
-      this.approvalMappingsError = 'Choose at least one DCR creator.';
+      this.showToast('Choose at least one DCR creator.', 'error');
       this.approvalWizardStep = 2;
       return;
     }
-    if (step > 3 && (
-      !this.approvalMappingApprovalLevels.length ||
-      this.approvalMappingApprovalLevels.some(level => !level.approverEmployeeId)
-    )) {
-      this.approvalMappingsError = 'Choose an approver for every approval level.';
-      this.approvalWizardStep = 3;
-      return;
+    if (this.approvalWizardStep === 3) {
+      if (
+        this.approvalMappingApprovalLevels.some(
+          level => !level.approverEmployeeId?.trim()
+        )
+      ) {
+        this.showToast('Choose an approver for every added approval level.', 'error');
+        return;
+      }
     }
     this.approvalMappingsError = '';
     this.approvalWizardStep = step;
@@ -303,12 +324,17 @@ export class AdminSignupRequestsComponent implements OnInit {
   }
 
   nextApprovalWizardStep(): void {
-    this.approvalMappingsError = '';
-    if (this.approvalWizardStep === 1 && this.selectedMappingDepartmentId <= 0) { this.approvalMappingsError = 'Choose a department first.'; return; }
-    if (this.approvalWizardStep === 2 && !this.selectedCreatorEmployeeIds.length) { this.approvalMappingsError = 'Choose at least one DCR creator.'; return; }
-    if (this.approvalWizardStep === 3) {
-      if (!this.approvalMappingApprovalLevels.length) { this.approvalMappingsError = 'Add at least one approval level.'; return; }
-      if (this.approvalMappingApprovalLevels.some(level => !level.approverEmployeeId)) { this.approvalMappingsError = 'Choose an approver for every level.'; return; }
+    if (this.approvalWizardStep === 1 && this.selectedMappingDepartmentId <= 0) {
+      this.showToast('Choose a department first.', 'error');
+      return;
+    }
+    if (this.approvalWizardStep === 2 && !this.selectedCreatorEmployeeIds.length) {
+      this.showToast('Choose at least one DCR creator.', 'error');
+      return;
+    }
+    if (this.approvalWizardStep === 3 && this.approvalMappingApprovalLevels.some(level => !level.approverEmployeeId?.trim())) {
+      this.showToast('Choose an approver for every added approval level.', 'error');
+      return;
     }
     if (this.approvalWizardStep < 4) this.approvalWizardStep++;
   }
@@ -1175,8 +1201,6 @@ export class AdminSignupRequestsComponent implements OnInit {
   loadApprovalMappings(): void {
     if (this.isLoadingApprovalMappings) return;
     this.isLoadingApprovalMappings = true;
-    this.approvalMappingsError = '';
-    this.approvalMappingsSuccess = '';
     this.approvalMappingService.getAllMappings().pipe(finalize(() => {
       this.isLoadingApprovalMappings = false;
       this.cdr.detectChanges();
@@ -1184,7 +1208,7 @@ export class AdminSignupRequestsComponent implements OnInit {
       next: response => this.approvalMappings = Array.isArray(response) ? response : [],
       error: (error: HttpErrorResponse) => {
         this.approvalMappings = [];
-        this.approvalMappingsError = this.getErrorMessage(error, 'Unable to load department approval mappings.');
+        this.showToast(this.getErrorMessage(error, 'Unable to load department approval mappings.'), 'error');
       }
     });
   }
@@ -1239,10 +1263,10 @@ export class AdminSignupRequestsComponent implements OnInit {
         error: (error: HttpErrorResponse) => {
           this.creatorEmployees = [];
           this.approvalMappingEmployees = [];
-          this.approvalMappingsError = this.getErrorMessage(
+          this.showToast(this.getErrorMessage(
             error,
             'Unable to load employees for approval mapping.'
-          );
+          ), 'error');
         }
       });
   }
@@ -1367,67 +1391,113 @@ export class AdminSignupRequestsComponent implements OnInit {
 
   saveApprovalMapping(): void {
     if (this.isSavingApprovalMapping) return;
-    this.approvalMappingsError = '';
-    this.approvalMappingsSuccess = '';
-    if (this.selectedMappingDepartmentId <= 0) { this.approvalMappingsError = 'Select a department.'; return; }
-    if (!this.selectedCreatorEmployeeIds.length) { this.approvalMappingsError = 'Select at least one DCR creator.'; return; }
+
+    if (this.selectedMappingDepartmentId <= 0) {
+      this.showToast('Select a department.', 'error'); return;
+    }
+    if (!this.selectedCreatorEmployeeIds.length) {
+      this.showToast('Select at least one DCR creator.', 'error'); return;
+    }
+
     const creatorOutsideDepartment = this.selectedCreatorEmployeeIds.some(id =>
       !this.departmentCreatorEmployees.some(employee => employee.employeeId === id)
     );
-    if (creatorOutsideDepartment) { this.approvalMappingsError = 'Every DCR creator must belong to the selected department.'; return; }
-    if (!this.approvalMappingApprovalLevels.length) { this.approvalMappingsError = 'Add at least one approval level.'; return; }
-    if (this.approvalMappingApprovalLevels.some(l => !l.approverEmployeeId.trim())) { this.approvalMappingsError = 'Select an approver for every approval level.'; return; }
-    if (!this.finalApprovalEmployeeId) { this.approvalMappingsError = 'Select the final approver in Step 4.'; return; }
-    const ids = [...this.selectedCreatorEmployeeIds, ...this.approvalMappingApprovalLevels.map(level => level.approverEmployeeId), this.finalApprovalEmployeeId].filter(Boolean);
-    if (new Set(ids).size !== ids.length) { this.approvalMappingsError = 'An employee can be selected only once in the workflow.'; return; }
-    const levels: CreateApprovalLevelDto[] = this.approvalMappingApprovalLevels.map((l, i) => ({
-      levelNumber: i + 1, approvalType: l.approvalType, approverEmployeeId: l.approverEmployeeId,
-      redirectedApproverEmployeeId: null, isActive: l.isActive
+    if (creatorOutsideDepartment) {
+      this.showToast('Every DCR creator must belong to the selected department.', 'error'); return;
+    }
+    if (this.approvalMappingApprovalLevels.some(level => !level.approverEmployeeId?.trim())) {
+      this.showToast('Select an approver for every approval level you added.', 'error'); return;
+    }
+    if (!this.finalApprovalEmployeeId) {
+      this.showToast('Select the final approver in Step 4.', 'error'); return;
+    }
+
+    const ids = [
+      ...this.selectedCreatorEmployeeIds,
+      ...this.approvalMappingApprovalLevels.map(level => level.approverEmployeeId),
+      this.finalApprovalEmployeeId
+    ].filter(Boolean);
+    if (new Set(ids).size !== ids.length) {
+      this.showToast('An employee can be selected only once in the workflow.', 'error'); return;
+    }
+
+    const levels: CreateApprovalLevelDto[] = this.approvalMappingApprovalLevels.map((level, index) => ({
+      levelNumber: index + 1,
+      approvalType: 'Department',
+      approverEmployeeId: level.approverEmployeeId,
+      redirectedApproverEmployeeId: level.redirectedApproverEmployeeId ?? null,
+      isActive: level.isActive
     }));
-    levels.push({ levelNumber: levels.length + 1, approvalType: 'QMSFinal', approverEmployeeId: this.finalApprovalEmployeeId, redirectedApproverEmployeeId: null, isActive: true });
+    levels.push({
+      levelNumber: levels.length + 1,
+      approvalType: 'QMSFinal',
+      approverEmployeeId: this.finalApprovalEmployeeId,
+      redirectedApproverEmployeeId: null,
+      isActive: true
+    });
+
     this.isSavingApprovalMapping = true;
-    const finish = () => { this.isSavingApprovalMapping = false; this.cdr.detectChanges(); };
+    const finish = () => {
+      this.isSavingApprovalMapping = false;
+      this.cdr.detectChanges();
+    };
+
     if (this.editingApprovalMappingId === null) {
-      const request: CreateDepartmentApprovalMappingDto = { departmentId: this.selectedMappingDepartmentId, creatorEmployeeIds: this.selectedCreatorEmployeeIds, approvalLevels: levels };
+      const request: CreateDepartmentApprovalMappingDto = {
+        departmentId: this.selectedMappingDepartmentId,
+        creatorEmployeeIds: this.selectedCreatorEmployeeIds,
+        approvalLevels: levels
+      };
       this.approvalMappingService.createMapping(request).pipe(finalize(finish)).subscribe({
-        next: result => { this.approvalMappingsSuccess = `Mapping created for ${result.departmentName}.`; this.resetApprovalMappingForm(); this.loadApprovalMappings(); },
-        error: (error: HttpErrorResponse) => this.approvalMappingsError = this.getErrorMessage(error, 'Unable to create approval mapping.')
+        next: () => {
+          this.showToast('Department approval mapping created successfully.');
+          this.resetApprovalMappingForm();
+          this.loadApprovalMappings();
+        },
+        error: (error: HttpErrorResponse) => this.showToast(
+          this.getErrorMessage(error, 'Unable to create approval mapping.'), 'error')
       });
     } else {
       const request: UpdateDepartmentApprovalMappingDto = {
+        // Backend preserves the current version's status during an edit.
         isActive: this.approvalMappingIsActive,
         creatorEmployeeIds: this.selectedCreatorEmployeeIds,
         approvalLevels: levels
       };
-      this.approvalMappingService.updateMapping(this.editingApprovalMappingId, request).pipe(finalize(finish)).subscribe({
-        next: result => { this.approvalMappingsSuccess = `Mapping updated for ${result.departmentName}.`; this.resetApprovalMappingForm(); this.loadApprovalMappings(); },
-        error: (error: HttpErrorResponse) => this.approvalMappingsError = this.getErrorMessage(error, 'Unable to update approval mapping.')
-      });
+      this.approvalMappingService.updateMapping(this.editingApprovalMappingId, request)
+        .pipe(finalize(finish)).subscribe({
+          next: response => {
+            this.showToast(response.message || 'Mapping updated successfully.');
+            this.resetApprovalMappingForm();
+            this.loadApprovalMappings();
+          },
+          error: (error: HttpErrorResponse) => this.showToast(
+            this.getErrorMessage(error, 'Unable to update approval mapping.'), 'error')
+        });
     }
   }
 
   toggleApprovalMappingStatus(mapping: DepartmentApprovalMappingDto): void {
     if (this.isSavingApprovalMapping) return;
+
     const nextActive = !mapping.isActive;
-    const request: UpdateDepartmentApprovalMappingDto = {
-      isActive: nextActive,
-      creatorEmployeeIds: mapping.dcrCreators.map(
-        c => c.creatorEmployeeId
-      ),
-      approvalLevels: mapping.approvalLevels.map(l => ({
-        levelNumber: l.levelNumber,
-        approvalType: l.approvalType,
-        approverEmployeeId: l.approverEmployeeId,
-        redirectedApproverEmployeeId:
-          l.redirectedApproverEmployeeId,
-        isActive: l.isActive
-      }))
-    };
     this.isSavingApprovalMapping = true;
-    this.approvalMappingService.updateMapping(mapping.id, request).pipe(finalize(() => { this.isSavingApprovalMapping = false; this.cdr.detectChanges(); })).subscribe({
-      next: updated => { mapping.isActive = updated.isActive; this.approvalMappingsSuccess = `Mapping ${nextActive ? 'activated' : 'deactivated'} successfully.`; },
-      error: (error: HttpErrorResponse) => this.approvalMappingsError = this.getErrorMessage(error, 'Unable to change mapping status.')
-    });
+    this.approvalMappingService.setMappingStatus(mapping.id, nextActive)
+      .pipe(finalize(() => {
+        this.isSavingApprovalMapping = false;
+        this.cdr.detectChanges();
+      }))
+      .subscribe({
+        next: response => {
+          this.loadApprovalMappings();
+          this.showToast(response.message ||
+            `Mapping ${nextActive ? 'activated' : 'deactivated'} successfully.`);
+        },
+        error: (error: HttpErrorResponse) => this.showToast(
+          this.getErrorMessage(error,
+            `Unable to ${nextActive ? 'activate' : 'deactivate'} the mapping.`),
+          'error')
+      });
   }
 
   // --------------------------------------------------

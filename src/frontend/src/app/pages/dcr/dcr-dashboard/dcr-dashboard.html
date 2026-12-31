@@ -1,123 +1,207 @@
-
 <div class="dashboard-container">
+  <section class="page-heading">
+    <div>
+      <span class="eyebrow">FUJITEC QUALITY MANAGEMENT SYSTEM</span>
+      <h1>Document Change Request</h1>
+      <p>Manage document change requests, approvals and revision activities.</p>
+    </div>
+    <button class="heading-action" type="button" title="Refresh DCR activity"
+      aria-label="Refresh DCR activity" [disabled]="isLoading" (click)="refresh()">
+      <span [class.spinning]="isLoading">↻</span>
+    </button>
+  </section>
 
-    <!-- Page Heading -->
-    <section class="page-heading">
+  <section class="summary-grid" aria-label="My DCR summary">
+    <button type="button" class="summary-card" [class.selected]="activeFilter === 'All'"
+      (click)="selectFilter('All')" aria-label="Show all my DCR requests">
+      <span class="summary-icon total-icon">▤</span>
+      <span class="summary-details"><span>Total DCRs</span><strong>{{ totalCount }}</strong><small>All requests raised</small></span>
+    </button>
+    <button type="button" class="summary-card" [class.selected]="activeFilter === 'InProgress'"
+      (click)="selectFilter('InProgress')" aria-label="Show DCRs in progress">
+      <span class="summary-icon pending-icon">◷</span>
+      <span class="summary-details"><span>In Progress</span><strong>{{ inProgressCount }}</strong><small>Awaiting approval</small></span>
+    </button>
+    <button type="button" class="summary-card" [class.selected]="activeFilter === 'Approved'"
+      (click)="selectFilter('Approved')" aria-label="Show approved DCRs">
+      <span class="summary-icon approved-icon">✓</span>
+      <span class="summary-details"><span>Approved</span><strong>{{ approvedCount }}</strong><small>Successfully approved</small></span>
+    </button>
+    <button type="button" class="summary-card" [class.selected]="activeFilter === 'Rejected'"
+      (click)="selectFilter('Rejected')" aria-label="Show rejected DCRs">
+      <span class="summary-icon rejected-icon">×</span>
+      <span class="summary-details"><span>Rejected</span><strong>{{ rejectedCount }}</strong><small>Returned for changes</small></span>
+    </button>
+  </section>
+
+  <section class="workspace-section">
+    <div class="section-heading">
+      <h2>DCR Workspace</h2>
+      <p>Select a feature to continue.</p>
+    </div>
+    <div class="workspace-grid">
+      <a class="workspace-card" routerLink="raise">
+        <span class="workspace-icon">＋</span>
+        <span class="workspace-details">
+          <strong>New DCR</strong>
+          <span class="workspace-description">Create a request for document addition, revision or obsolescence.</span>
+          <span class="workspace-link-text">Raise a request · Track your submitted requests below</span>
+        </span>
+        <span class="workspace-arrow">→</span>
+      </a>
+      <a class="workspace-card" routerLink="pending-approvals">
+        <span class="workspace-icon">✓</span>
+        <span class="workspace-details">
+          <strong>DCR Approvals</strong>
+          <span class="workspace-description">Review assigned requests, verify proposed changes and record decisions.</span>
+          <span class="workspace-link-text">Pending approvals · Processed requests</span>
+        </span>
+        <span class="workspace-arrow">→</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="activity-card" id="recent-dcr-activity">
+    <header class="activity-header">
       <div>
-        <div class="eyebrow">FUJITEC QUALITY MANAGEMENT SYSTEM</div>
-        <h1>Document Change Request</h1>
-        <p>Manage document change requests, approvals and revision activities.</p>
+        <h2>Recent DCR Activity</h2>
+        <p>Track your submitted requests and monitor their approval progress.</p>
       </div>
-  
-      <button class="heading-action" title="DCR Overview">
-        <span>▤</span>
-      </button>
-    </section>
-  
-    <!-- Summary Cards -->
-    <section class="summary-grid">
-  
-      <div class="summary-card">
-        <div class="summary-icon total-icon">▤</div>
-        <div class="summary-details">
-          <span>Total DCRs</span>
-          <strong>{{ totalDcrs }}</strong>
-          <small>All requests</small>
-        </div>
+      <div class="activity-actions">
+        <span class="request-count">
+          {{ isLoading ? 'Loading...' : filteredRequests.length + ' Requests' }}
+        </span>
+        <button type="button" class="refresh-btn" (click)="refresh()" [disabled]="isLoading"
+          aria-label="Refresh requests" title="Refresh">↻</button>
       </div>
-  
-      <div class="summary-card">
-        <div class="summary-icon pending-icon">◷</div>
-        <div class="summary-details">
-          <span>Pending</span>
-          <strong>{{ pendingDcrs }}</strong>
-          <small>Awaiting action</small>
-        </div>
+    </header>
+
+    <div class="filter-toolbar">
+      <label class="search-box">
+        <span aria-hidden="true">⌕</span>
+        <input type="search" [(ngModel)]="searchText" (ngModelChange)="applyFilters()"
+          placeholder="Search DCR reference or document..." aria-label="Search DCR reference or document">
+      </label>
+      <label class="filter-control"><span>Status</span>
+        <select [ngModel]="activeFilter" (ngModelChange)="selectFilter($event)">
+          <option value="All">All Statuses</option>
+          <option value="InProgress">In Progress</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </label>
+      <label class="filter-control"><span>From Date</span>
+        <input type="date" [(ngModel)]="fromDate" (ngModelChange)="applyFilters()">
+      </label>
+      <label class="filter-control"><span>To Date</span>
+        <input type="date" [min]="fromDate || null" [(ngModel)]="toDate" (ngModelChange)="applyFilters()">
+      </label>
+      <button type="button" class="clear-btn" (click)="clearFilters()">Clear Filters</button>
+    </div>
+
+    <div class="loading-state" *ngIf="isLoading">
+      <span class="spinner"></span><p>Loading your DCR requests...</p>
+    </div>
+
+    <div class="error-state" *ngIf="!isLoading && errorMessage" role="alert">
+      <span>{{ errorMessage }}</span><button type="button" (click)="refresh()">Retry</button>
+    </div>
+
+    <div class="table-wrap" *ngIf="!isLoading && !errorMessage && pageRequests.length">
+      <table class="requests-table">
+        <thead><tr>
+          <th>DCR Reference</th><th>Document Details</th><th>Request Type</th>
+          <th>Raised Date</th><th>Approval Progress</th><th>Current Level</th>
+          <th>Status</th><th>Action</th>
+        </tr></thead>
+        <tbody>
+          <tr *ngFor="let request of pageRequests">
+            <td><strong class="reference">{{ request.referenceNumber }}</strong><small class="muted">{{ request.standard || '—' }}</small></td>
+            <td><strong class="document-title">{{ request.documentTitle || 'Untitled document' }}</strong>
+              <small class="muted">{{ request.documentTypeName }}<ng-container *ngIf="request.documentNo"> · {{ request.documentNo }}</ng-container></small></td>
+            <td><span class="request-type">{{ request.requestType || '—' }}</span></td>
+            <td>{{ request.requestDate | date:'dd/MM/yyyy' }}</td>
+            <td><div class="progress-wrap"><div class="progress-label"><span>{{ request.completedApprovalLevels }}/{{ request.totalApprovalLevels }}</span><span>{{ progress(request) }}%</span></div>
+              <div class="progress-track"><span [class.complete]="statusClass(request.overallStatus) === 'status-approved'" [style.width.%]="progress(request)"></span></div></div></td>
+            <td><ng-container *ngIf="request.currentStageOrder; else noLevel"><strong>{{ stageLabel(request) }}</strong><small class="muted">{{ request.currentApproverName || 'Assigned approver' }}</small></ng-container><ng-template #noLevel><strong>{{ isApproved(request) ? 'Completed' : (isRejected(request) ? 'Rejected' : '—') }}</strong></ng-template></td>
+            <td><span class="status-badge" [ngClass]="statusClass(request.overallStatus)">{{ statusLabel(request.overallStatus) }}</span></td>
+            <td><button type="button" class="view-btn" (click)="viewDetails(request)">View Details →</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="empty-state" *ngIf="!isLoading && !errorMessage && !filteredRequests.length">
+      <span class="empty-icon">▤</span>
+      <h3>{{ allRequests.length ? 'No Matching Requests' : 'No DCR Requests Yet' }}</h3>
+      <p>{{ allRequests.length ? 'No requests match the selected status or filters.' : 'Your submitted document change requests will appear here.' }}</p>
+      <button type="button" *ngIf="allRequests.length" class="clear-btn" (click)="clearFilters()">Clear Filters</button>
+      <a *ngIf="!allRequests.length" routerLink="raise" class="empty-create-link">Create your first DCR</a>
+    </div>
+
+    <footer class="pagination" *ngIf="!isLoading && !errorMessage && filteredRequests.length">
+      <span>Showing {{ firstRecord }}–{{ lastRecord }} of {{ filteredRequests.length }} requests</span>
+      <div><button type="button" [disabled]="currentPage <= 1" (click)="previousPage()">Previous</button>
+        <strong>{{ currentPage }} / {{ totalPages }}</strong>
+        <button type="button" [disabled]="currentPage >= totalPages" (click)="nextPage()">Next</button></div>
+    </footer>
+  </section>
+
+
+<!-- DCR details modal: stays on the dashboard and uses the submitted workflow snapshot. -->
+<div class="dcr-modal-backdrop" *ngIf="selectedRequest as detail" (click)="closeDetails()" role="presentation">
+  <section class="dcr-modal" role="dialog" aria-modal="true" [attr.aria-label]="'Details for ' + detail.referenceNumber" (click)="$event.stopPropagation()">
+    <header class="dcr-modal-header">
+      <div><span class="eyebrow">DCR REQUEST DETAILS</span><h2>{{ detail.referenceNumber }}</h2><p>{{ detail.departmentName }} · Matrix version {{ detail.approvalMatrixVersion ?? 'Not recorded' }}</p></div>
+      <button type="button" class="modal-close" (click)="closeDetails()" aria-label="Close details">×</button>
+    </header>
+    <div class="dcr-modal-body">
+      <div class="detail-grid">
+        <div><label>Status</label><strong><span class="status-badge" [ngClass]="statusClass(detail.overallStatus)">{{ statusLabel(detail.overallStatus) }}</span></strong></div>
+        <div><label>Raised Date</label><strong>{{ detail.requestDate | date:'dd/MM/yyyy' }}</strong></div>
+        <div><label>Raised By</label><strong>{{ detail.creatorName || '—' }}</strong></div>
+        <div><label>Request Type</label><strong>{{ detail.requestType }}</strong></div>
+        <div><label>Standard</label><strong>{{ detail.standard || '—' }}</strong></div>
+        <div><label>Document Type</label><strong>{{ detail.documentTypeName || '—' }}</strong></div>
+        <div><label>Document Title</label><strong>{{ detail.documentTitle || '—' }}</strong></div>
+        <div><label>Document Number</label><strong>{{ detail.documentNo || '—' }}</strong></div>
+        <div><label>Current Revision</label><strong>{{ detail.currentRevisionNumber ?? '—' }}</strong></div>
+        <div><label>Proposed Revision</label><strong>{{ detail.newRevisionNumber ?? '—' }}</strong></div>
+        <div><label>Process Owner</label><strong>{{ detail.processOwnerName || '—' }}</strong></div>
+        <div><label>Approval Progress</label><strong>{{ detail.completedApprovalLevels }}/{{ detail.totalApprovalLevels }} ({{ progress(detail) }}%)</strong></div>
       </div>
-  
-      <div class="summary-card">
-        <div class="summary-icon approved-icon">✓</div>
-        <div class="summary-details">
-          <span>Approved</span>
-          <strong>{{ approvedDcrs }}</strong>
-          <small>Successfully approved</small>
-        </div>
-      </div>
-  
-      <div class="summary-card">
-        <div class="summary-icon rejected-icon">×</div>
-        <div class="summary-details">
-          <span>Rejected</span>
-          <strong>{{ rejectedDcrs }}</strong>
-          <small>Returned for changes</small>
-        </div>
-      </div>
-  
-    </section>
-  
-    <!-- DCR Workspace -->
-    <section class="workspace-section">
-  
-      <div class="section-heading">
-        <h2>DCR Workspace</h2>
-        <p>Select a feature to continue.</p>
-      </div>
-  
-      <div class="workspace-grid">
-  
-        <!-- New DCR -->
-        <a class="workspace-card" routerLink="raise">
-          <div class="workspace-icon">＋</div>
-  
-          <div class="workspace-details">
-            <h3>New DCR</h3>
-            <p>
-              Create a request for document addition, revision or obsolescence.
-            </p>
-            <span>Request creation · My DCRs · Rejected requests</span>
+
+      <section class="detail-section" *ngIf="isRejected(detail)">
+        <h3>Rejection Information</h3>
+        <div class="rejection-panel"><strong>Rejected</strong><p>{{ rejectionReason(detail) }}</p></div>
+      </section>
+
+      <section class="detail-section">
+        <h3>Approval Matrix — Submission Snapshot</h3>
+        <p class="section-hint">This DCR follows the approval configuration that was active when it was submitted. Later matrix changes do not alter this request.</p>
+        <div class="approval-timeline" *ngIf="detail.approvalStages?.length; else noApprovalStages">
+          <div class="approval-row" *ngFor="let stage of detail.approvalStages">
+            <span class="stage-number">{{ stage.stageOrder }}</span>
+            <div class="stage-info"><strong>{{ approvalTypeLabel(stage.approvalType) }}</strong><small>{{ stage.approverName || 'Approver not recorded' }}</small><small *ngIf="stage.actionAt">{{ stage.actionAt | date:'dd/MM/yyyy, HH:mm' }}</small><p *ngIf="stage.comments" class="stage-comments">{{ stage.comments }}</p></div>
+            <span class="stage-status" [ngClass]="statusClass(stage.status)">{{ stage.status }}</span>
           </div>
-  
-          <div class="workspace-arrow">→</div>
-        </a>
-  
-        <!-- DCR Approvals -->
-        <a class="workspace-card" routerLink="pending-approvals">
-          <div class="workspace-icon">✓</div>
-  
-          <div class="workspace-details">
-            <h3>DCR Approvals</h3>
-            <p>
-              Review assigned requests, verify proposed changes and record decisions.
-            </p>
-            <span>Pending approvals · Processed requests</span>
-          </div>
-  
-          <div class="workspace-arrow">→</div>
-        </a>
-  
-      </div>
-  
-    </section>
-  
-    <!-- Recent Activity -->
-    <section class="activity-card">
-  
-      <div class="activity-header">
-        <div>
-          <h2>Recent DCR Activity</h2>
-          <p>Latest requests and their current status.</p>
         </div>
-  
-        <a routerLink="raise" class="create-link">Create DCR +</a>
-      </div>
-  
-      <div class="empty-activity">
-        <div class="empty-icon">▤</div>
-        <h3>No DCR activity to display</h3>
-        <p>Submitted requests will appear here.</p>
-      </div>
-  
-    </section>
-  
-  </div>
-  
+        <ng-template #noApprovalStages><p class="section-hint">No approval stages were found for this DCR.</p></ng-template>
+      </section>
+
+      <section class="detail-section" *ngIf="detail.descriptionBeforechange || detail.descriptionAfterchange || detail.reasonforchange">
+        <h3>Change Details</h3>
+        <div class="detail-text" *ngIf="detail.descriptionBeforechange"><label>Before Change</label><p>{{ detail.descriptionBeforechange }}</p></div>
+        <div class="detail-text" *ngIf="detail.descriptionAfterchange"><label>After Change</label><p>{{ detail.descriptionAfterchange }}</p></div>
+        <div class="detail-text" *ngIf="detail.reasonforchange"><label>Reason for Change</label><p>{{ detail.reasonforchange }}</p></div>
+      </section>
+      <section class="detail-section" *ngIf="isApproved(detail)">
+        <h3>Final Approval</h3><p class="section-hint">All configured approval stages have been completed successfully.</p>
+        <p *ngIf="detail.approvalDate"><strong>Approval Date:</strong> {{ detail.approvalDate | date:'dd/MM/yyyy' }}</p>
+        <p *ngIf="detail.effectiveDateofImplementation"><strong>Effective Implementation Date:</strong> {{ detail.effectiveDateofImplementation | date:'dd/MM/yyyy' }}</p>
+      </section>
+    </div>
+    <footer class="dcr-modal-footer"><button type="button" (click)="closeDetails()">Close</button></footer>
+  </section>
+</div>
+</div>

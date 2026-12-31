@@ -1,29 +1,11 @@
-
 import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import {
-  RouterOutlet,
-  RouterLink,
-  RouterLinkActive
-} from '@angular/router';
+import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-dcr-layout',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterOutlet,
-    RouterLink,
-    RouterLinkActive
-  ],
+  imports: [RouterOutlet],
   templateUrl: './dcr-layout.html',
   styleUrl: './dcr-layout.css'
 })
-export class DcrLayout {
-
-  sidebarCollapsed = true;
-
-  toggleSidebar(): void {
-    this.sidebarCollapsed = !this.sidebarCollapsed;
-  }
-}
+export class DcrLayout {}

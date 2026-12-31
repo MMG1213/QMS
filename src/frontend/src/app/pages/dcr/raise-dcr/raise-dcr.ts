@@ -10,6 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
 
 import {
   DcrService,
@@ -128,7 +129,8 @@ export class RaiseDcr implements OnInit {
     private dcrService: DcrService,
     private masterListService: MasterListService,
     private signinService: SigninService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private router: Router
   ) {}
 
   // INITIALIZATION
@@ -651,8 +653,10 @@ export class RaiseDcr implements OnInit {
           : 'DCR submitted successfully!';
 
         this.submitting = false;
-
         this.cdr.detectChanges();
+
+        // Return to the DCR home/dashboard after a successful submission.
+        void this.router.navigate(['/qms/dcr']);
       },
 
       error: (error: HttpErrorResponse) => {
