@@ -135,11 +135,10 @@ export class AdminSignupRequestsComponent implements OnInit {
   departmentsError = '';
   departmentsSuccess = '';
 
-  // Department details editing (code, name and manual head name)
+  // Department details editing (code and name only)
   editingDepartmentId: number | null = null;
   departmentCodeDraft = '';
   departmentNameDraft = '';
-  departmentHeadNameDraft = '';
   isSavingDepartment = false;
 
   // Manage document types state
@@ -350,10 +349,6 @@ export class AdminSignupRequestsComponent implements OnInit {
       '',
       [Validators.required, Validators.maxLength(20)]
     ],
-    departmentHeadName: [
-      '',
-      [Validators.maxLength(150)]
-    ]
   });
 
   createDocumentTypeForm = this.fb.nonNullable.group({
@@ -873,7 +868,6 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.editingDepartmentId = department.departmentId;
     this.departmentCodeDraft = department.departmentCode ?? '';
     this.departmentNameDraft = department.departmentName ?? '';
-    this.departmentHeadNameDraft = department.departmentHeadName ?? '';
     this.departmentsError = '';
     this.departmentsSuccess = '';
   }
@@ -883,7 +877,6 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.editingDepartmentId = null;
     this.departmentCodeDraft = '';
     this.departmentNameDraft = '';
-    this.departmentHeadNameDraft = '';
   }
 
   saveDepartment(department: AdminDepartment): void {
@@ -891,14 +884,13 @@ export class AdminSignupRequestsComponent implements OnInit {
 
     const departmentCode = this.departmentCodeDraft.trim();
     const departmentName = this.departmentNameDraft.trim();
-    const departmentHeadName = this.departmentHeadNameDraft.trim();
 
     if (!departmentCode || !departmentName) {
       this.departmentsError = 'Department code and department name are required.';
       return;
     }
-    if (departmentCode.length > 20 || departmentName.length > 100 || departmentHeadName.length > 150) {
-      this.departmentsError = 'Check the maximum lengths: code 20, name 100, Department Head name 150 characters.';
+    if (departmentCode.length > 20 || departmentName.length > 100) {
+      this.departmentsError = 'Department code must be at most 20 characters and department name at most 100 characters.';
       return;
     }
 
@@ -908,8 +900,7 @@ export class AdminSignupRequestsComponent implements OnInit {
 
     this.departmentService.updateDepartment(department.departmentId, {
       departmentCode,
-      departmentName,
-      departmentHeadName: departmentHeadName || null
+      departmentName
     }).pipe(
       finalize(() => {
         this.isSavingDepartment = false;
@@ -951,8 +942,7 @@ export class AdminSignupRequestsComponent implements OnInit {
     this.departmentService
       .createDepartment({
         departmentName: form.departmentName.trim(),
-        departmentCode: form.departmentCode.trim(),
-        departmentHeadName: form.departmentHeadName.trim() || null
+        departmentCode: form.departmentCode.trim()
       })
       .pipe(
         finalize(() => {
@@ -968,8 +958,7 @@ export class AdminSignupRequestsComponent implements OnInit {
 
           this.createDepartmentForm.reset({
             departmentName: '',
-            departmentCode: '',
-            departmentHeadName: ''
+            departmentCode: ''
           });
 
           this.createDepartmentForm.markAsPristine();

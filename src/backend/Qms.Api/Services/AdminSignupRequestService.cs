@@ -177,6 +177,13 @@ public class AdminSignupRequestService : IAdminSignupRequestService
 
             _db.AppUsers.Add(newUser);
 
+            // EF persists the new user and department relationship together.
+            if (newUser.Role == QmsRole.DepartmentHead)
+            {
+                department.DepartmentHeadUser = newUser;
+                department.UpdatedAtUtc = now;
+            }
+
             accountRequest.Status = AccountRequestStatus.Approved;
             accountRequest.PasswordHash = null;
         }

@@ -40,7 +40,7 @@ public class MasterListService
             DepartmentId = d.DepartmentId,
             DepartmentCode = d.DepartmentCode,
             DepartmentName = d.DepartmentName,
-            DepartmentHeadName = d.DepartmentHeadName
+            DepartmentHeadName = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.FullName : null
         })
         .ToListAsync();
 }

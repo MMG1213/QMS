@@ -219,7 +219,7 @@ export class RaiseDcr implements OnInit {
 
           if (!this.processOwner.trim()) {
             this.showError(
-              'Department Head Name is not configured for your department. Please contact the QMS administrator.'
+              'No active Department Head account is assigned to your department. Please contact the QMS administrator.'
             );
           }
         } else {

@@ -124,16 +124,22 @@ public class DCRService : IDCRService
                     "You are not authorized to raise DCR requests.");
             }
 
-            // 8. Automatically retrieve Process Owner from the department.
-            string? processOwnerName = department.DepartmentHeadName;
+            // 8. Resolve Process Owner from the active Department Head account.
+            var departmentHead = department.DepartmentHeadUserId.HasValue
+                ? await _context.AppUsers.AsNoTracking().FirstOrDefaultAsync(u =>
+                    u.Id == department.DepartmentHeadUserId.Value &&
+                    u.IsActive &&
+                    u.Role == QmsRole.DepartmentHead &&
+                    u.DepartmentId == departmentId)
+                : null;
 
-            if (string.IsNullOrWhiteSpace(processOwnerName))
+            if (departmentHead == null || !department.IsActive)
             {
                 throw new InvalidOperationException(
-                    "Department Head Name is not configured for this department.");
+                    "No active Department Head account is assigned to this department. Please contact the QMS administrator.");
             }
 
-            processOwnerName = processOwnerName.Trim();
+            string processOwnerName = departmentHead.FullName.Trim();
 
             // 9. Retrieve document type.
             DocumentType? documentType = null;

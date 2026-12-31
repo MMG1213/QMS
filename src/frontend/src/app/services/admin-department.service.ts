@@ -9,19 +9,18 @@ export interface AdminDepartment {
   departmentCode: string;
   departmentName: string;
   departmentHeadName: string | null;
+  departmentHeadEmployeeId: string | null;
   isActive: boolean;
 }
 
 export interface CreateDepartmentRequest {
   departmentCode: string;
   departmentName: string;
-  departmentHeadName: string | null;
 }
 
 export interface UpdateDepartmentRequest {
   departmentCode: string;
   departmentName: string;
-  departmentHeadName: string | null;
 }
 
 export interface DepartmentStatusResponse {

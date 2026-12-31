@@ -85,7 +85,7 @@ public class AdminDepartmentsController : ControllerBase
     }
 
     // PUT: api/admin/departments/{id}
-    // Updates department code, name and manually maintained Department Head name.
+    // Updates department code and name. Department Head is mapped from AppUsers.
     [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateDepartment(
         int id, [FromBody] UpdateDepartmentRequest request)

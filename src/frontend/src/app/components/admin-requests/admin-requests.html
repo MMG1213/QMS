@@ -494,8 +494,7 @@
         <div class="panel-heading">
           <h2>Manage Departments</h2>
           <p>
-            Create departments, manually maintain Department Head names,
-            and restrict or reactivate existing departments.
+            Create departments and automatically display the active Department Head account assigned to each department.
           </p>
         </div>
 
@@ -551,17 +550,6 @@
             formControlName="departmentCode"
             placeholder="e.g. QA"
             maxlength="10"
-          />
-        </div>
-
-        <div class="form-field">
-          <label for="newDepartmentHeadName">Department Head Name</label>
-          <input
-            id="newDepartmentHeadName"
-            type="text"
-            formControlName="departmentHeadName"
-            placeholder="e.g. XYZ"
-            maxlength="150"
           />
         </div>
 
@@ -621,15 +609,15 @@
                         aria-label="Department name" [disabled]="isSavingDepartment" />
                     </td>
                     <td>
-                      <input type="text" [(ngModel)]="departmentHeadNameDraft"
-                        [ngModelOptions]="{ standalone: true }" maxlength="150"
-                        placeholder="Not assigned" aria-label="Department Head name"
-                        [disabled]="isSavingDepartment" />
+                      <strong>{{ department.departmentHeadName || 'Not assigned' }}</strong>
+                      @if (department.departmentHeadEmployeeId) {
+                        <small class="department-head-id">{{ department.departmentHeadEmployeeId }}</small>
+                      }
                     </td>
                   } @else {
                     <td>{{ department.departmentCode }}</td>
                     <td>{{ department.departmentName }}</td>
-                    <td>{{ department.departmentHeadName || 'Not assigned' }}</td>
+                    <td><strong>{{ department.departmentHeadName || 'Not assigned' }}</strong>@if (department.departmentHeadEmployeeId) { <small class="department-head-id">{{ department.departmentHeadEmployeeId }}</small> }</td>
                   }
 
                   <!-- DEPARTMENT STATUS -->
@@ -683,8 +671,9 @@
       <p class="panel-note">
         Departments are restricted rather than permanently deleted so existing
         employee accounts and approval mappings remain intact.
-        Department Head names are maintained manually and are independent of
-        Department Head login accounts.
+        Department Head details are populated automatically from the active
+        Department Head account assigned to the department. Create or activate
+        a Department Head account to populate this field.
       </p>
 
     </section>

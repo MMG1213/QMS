@@ -26,7 +26,9 @@ public class DepartmentService : IDepartmentService
                 DepartmentId = d.DepartmentId,
                 DepartmentCode = d.DepartmentCode,
                 DepartmentName = d.DepartmentName,
-                DepartmentHeadName = d.DepartmentHeadName,
+                DepartmentHeadName = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.FullName : null,
+                DepartmentHeadUserId = d.DepartmentHeadUserId,
+                DepartmentHeadEmployeeId = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.EmployeeId : null,
                 IsActive = d.IsActive
             })
             .ToListAsync();
@@ -42,7 +44,9 @@ public class DepartmentService : IDepartmentService
                 DepartmentId = d.DepartmentId,
                 DepartmentCode = d.DepartmentCode,
                 DepartmentName = d.DepartmentName,
-                DepartmentHeadName = d.DepartmentHeadName,
+                DepartmentHeadName = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.FullName : null,
+                DepartmentHeadUserId = d.DepartmentHeadUserId,
+                DepartmentHeadEmployeeId = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.EmployeeId : null,
                 IsActive = d.IsActive
             })
             .ToListAsync();
@@ -58,7 +62,9 @@ public class DepartmentService : IDepartmentService
                 DepartmentId = d.DepartmentId,
                 DepartmentCode = d.DepartmentCode,
                 DepartmentName = d.DepartmentName,
-                DepartmentHeadName = d.DepartmentHeadName,
+                DepartmentHeadName = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.FullName : null,
+                DepartmentHeadUserId = d.DepartmentHeadUserId,
+                DepartmentHeadEmployeeId = d.DepartmentHeadUser != null && d.DepartmentHeadUser.IsActive && d.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? d.DepartmentHeadUser.EmployeeId : null,
                 IsActive = d.IsActive
             })
             .SingleOrDefaultAsync();
@@ -106,7 +112,6 @@ public class DepartmentService : IDepartmentService
         {
             DepartmentCode = departmentCode,
             DepartmentName = departmentName,
-            DepartmentHeadName = string.IsNullOrWhiteSpace(request.DepartmentHeadName) ? null : request.DepartmentHeadName.Trim(),
             IsActive = true,
             CreatedAtUtc = now
         };
@@ -129,7 +134,9 @@ public class DepartmentService : IDepartmentService
             DepartmentId = department.DepartmentId,
             DepartmentCode = department.DepartmentCode,
             DepartmentName = department.DepartmentName,
-            DepartmentHeadName = department.DepartmentHeadName,
+            DepartmentHeadName = null,
+            DepartmentHeadUserId = null,
+            DepartmentHeadEmployeeId = null,
             IsActive = department.IsActive
         };
 
@@ -142,17 +149,18 @@ public class DepartmentService : IDepartmentService
     public async Task<DepartmentOperationResult> UpdateDepartmentAsync(
         int id, UpdateDepartmentRequest request)
     {
-        var department = await _db.QMSDepartments.SingleOrDefaultAsync(d => d.DepartmentId == id);
+        var department = await _db.QMSDepartments
+            .Include(d => d.DepartmentHeadUser)
+            .SingleOrDefaultAsync(d => d.DepartmentId == id);
         if (department == null)
             return DepartmentOperationResult.Failure(404, "Department not found.");
 
         var code = request.DepartmentCode?.Trim() ?? string.Empty;
         var name = request.DepartmentName?.Trim() ?? string.Empty;
-        var headName = request.DepartmentHeadName?.Trim();
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
             return DepartmentOperationResult.Failure(400, "Department code and department name are required.");
-        if (code.Length > 20 || name.Length > 100 || (headName?.Length ?? 0) > 150)
-            return DepartmentOperationResult.Failure(400, "Department code, name or Department Head name exceeds its allowed length.");
+        if (code.Length > 20 || name.Length > 100)
+            return DepartmentOperationResult.Failure(400, "Department code or name exceeds its allowed length.");
 
         var duplicate = await _db.QMSDepartments.AnyAsync(d => d.DepartmentId != id &&
             (d.DepartmentCode == code || d.DepartmentName == name));
@@ -161,14 +169,16 @@ public class DepartmentService : IDepartmentService
 
         department.DepartmentCode = code;
         department.DepartmentName = name;
-        department.DepartmentHeadName = string.IsNullOrWhiteSpace(headName) ? null : headName;
         department.UpdatedAtUtc = DateTime.UtcNow;
         try { await _db.SaveChangesAsync(); }
         catch (DbUpdateException) { return DepartmentOperationResult.Failure(409, "The department could not be updated because its code or name may already exist."); }
 
         return DepartmentOperationResult.Success(new DepartmentAdminDto {
             DepartmentId = department.DepartmentId, DepartmentCode = department.DepartmentCode,
-            DepartmentName = department.DepartmentName, DepartmentHeadName = department.DepartmentHeadName,
+            DepartmentName = department.DepartmentName,
+            DepartmentHeadName = department.DepartmentHeadUser != null && department.DepartmentHeadUser.IsActive && department.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? department.DepartmentHeadUser.FullName : null,
+            DepartmentHeadUserId = department.DepartmentHeadUserId,
+            DepartmentHeadEmployeeId = department.DepartmentHeadUser != null && department.DepartmentHeadUser.IsActive && department.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? department.DepartmentHeadUser.EmployeeId : null,
             IsActive = department.IsActive
         }, "Department details updated successfully.");
     }
@@ -178,6 +188,7 @@ public class DepartmentService : IDepartmentService
         bool isActive)
     {
         var department = await _db.QMSDepartments
+            .Include(d => d.DepartmentHeadUser)
             .SingleOrDefaultAsync(d => d.DepartmentId == id);
 
         if (department == null)
@@ -205,6 +216,22 @@ public class DepartmentService : IDepartmentService
             department.IsActive = isActive;
             department.UpdatedAtUtc = DateTime.UtcNow;
 
+            if (!isActive)
+            {
+                department.DepartmentHeadUserId = null;
+                department.DepartmentHeadUser = null;
+            }
+            else
+            {
+                var activeHead = await _db.AppUsers
+                    .Where(u => u.DepartmentId == department.DepartmentId &&
+                                u.Role == QmsRole.DepartmentHead && u.IsActive)
+                    .OrderBy(u => u.Id)
+                    .FirstOrDefaultAsync();
+                department.DepartmentHeadUser = activeHead;
+                department.DepartmentHeadUserId = activeHead?.Id;
+            }
+
             // A restricted department must never retain an active DCR workflow.
             if (!isActive)
             {
@@ -227,7 +254,9 @@ public class DepartmentService : IDepartmentService
             DepartmentId = department.DepartmentId,
             DepartmentCode = department.DepartmentCode,
             DepartmentName = department.DepartmentName,
-            DepartmentHeadName = department.DepartmentHeadName,
+            DepartmentHeadName = department.DepartmentHeadUser != null && department.DepartmentHeadUser.IsActive && department.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? department.DepartmentHeadUser.FullName : null,
+            DepartmentHeadUserId = department.DepartmentHeadUserId,
+            DepartmentHeadEmployeeId = department.DepartmentHeadUser != null && department.DepartmentHeadUser.IsActive && department.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? department.DepartmentHeadUser.EmployeeId : null,
             IsActive = department.IsActive
         };
 
