@@ -34,8 +34,6 @@ public class DCRPendingController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetPendingDCRs()
     {
-        Console.WriteLine("DCR PENDING CONTROLLER HIT");
-
         try
         {
             var pendingDCRs =
@@ -61,7 +59,8 @@ public class DCRPendingController : ControllerBase
     // GET: api/DCRPending/{dcrRequestId}/attachment
     // Securely view or download a DCR attachment.
     [HttpGet("{dcrRequestId:int}/attachment")]
-    public async Task<IActionResult> GetAttachment(int dcrRequestId)
+    public async Task<IActionResult> GetAttachment(
+        int dcrRequestId)
     {
         // 1. Identify the logged-in user.
         var userIdClaim = User.FindFirst(
@@ -78,6 +77,7 @@ public class DCRPendingController : ControllerBase
 
         // 2. Find the DCR.
         var dcr = await _context.DCRRequests
+            .AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == dcrRequestId);
 
         if (dcr == null)
@@ -89,29 +89,33 @@ public class DCRPendingController : ControllerBase
             });
         }
 
-        // 3. Check whether the user created this DCR.
-        bool isCreator = dcr.CreatedByUserId == userId;
+        // 3. Check whether the logged-in user created this DCR.
+        bool isCreator =
+            dcr.CreatedByUserId == userId;
 
-        // 4. Get the workflow ID separately.
-        // WorkFlowInstance does not have a WorkflowStages collection.
+        // 4. Find the workflow instance.
         var workflowId = await _context.WorkFlowInstances
+            .AsNoTracking()
             .Where(w => w.DCRRequestId == dcrRequestId)
             .Select(w => (int?)w.Id)
             .FirstOrDefaultAsync();
 
-        // 5. Check whether the user is assigned to any stage
-        // of this DCR workflow.
+        // 5. Check whether the user is assigned to any
+        // approval stage of this workflow.
         bool isAssignedApprover = false;
 
         if (workflowId.HasValue)
         {
-            isAssignedApprover = await _context.WorkflowStages
-                .AnyAsync(stage =>
-                    stage.WorkflowInstanceId == workflowId.Value &&
-                    stage.ApproverId == userId);
+            isAssignedApprover =
+                await _context.WorkflowStages
+                    .AsNoTracking()
+                    .AnyAsync(stage =>
+                        stage.WorkflowInstanceId == workflowId.Value &&
+                        stage.ApproverId == userId);
         }
 
-        // 6. Only the creator or an assigned approver can access.
+        // 6. Only the creator or an assigned approver
+        // can access the attachment.
         if (!isCreator && !isAssignedApprover)
         {
             return Forbid();
@@ -127,18 +131,19 @@ public class DCRPendingController : ControllerBase
             });
         }
 
-        // 8. Build the physical file path.
+        // 8. Build the attachment folder path.
         string attachmentRoot = Path.GetFullPath(
             Path.Combine(
                 _environment.ContentRootPath,
                 "DCRAttachments"));
 
+        // 9. Build the physical file path.
         string fullPath = Path.GetFullPath(
             Path.Combine(
                 _environment.ContentRootPath,
                 dcr.AttachmentPath));
 
-        // 9. Prevent access outside the attachment folder.
+        // 10. Ensure the file is inside DCRAttachments.
         string allowedPrefix =
             attachmentRoot.TrimEnd(
                 Path.DirectorySeparatorChar,
@@ -156,23 +161,40 @@ public class DCRPendingController : ControllerBase
             });
         }
 
-        // 10. Check whether the file physically exists.
+        // 11. Check whether the file physically exists.
         if (!System.IO.File.Exists(fullPath))
         {
             return NotFound(new
             {
                 success = false,
-                message = "Attachment file not found."
+                message = "Attachment file not found on the server."
             });
         }
 
-        // 11. Determine the file type.
+        // 12. Determine the file extension.
         string extension =
             Path.GetExtension(fullPath).ToLowerInvariant();
+           
 
+Console.WriteLine("========== DCR ATTACHMENT DEBUG ==========");
+Console.WriteLine($"DCR ID: {dcrRequestId}");
+Console.WriteLine($"Attachment Path: {dcr.AttachmentPath}");
+Console.WriteLine($"Full Path: {fullPath}");
+Console.WriteLine($"Extension: [{extension}]");
+Console.WriteLine($"File Exists: {System.IO.File.Exists(fullPath)}");
+Console.WriteLine("==========================================");
+
+        // 13. Determine MIME content type.
         string contentType = extension switch
         {
-            ".pdf" => "application/pdf",
+            ".pdf" =>
+                "application/pdf",
+
+            ".doc" =>
+                "application/msword",
+
+            ".docx" =>
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 
             ".xls" =>
                 "application/vnd.ms-excel",
@@ -192,11 +214,13 @@ public class DCRPendingController : ControllerBase
             });
         }
 
+        // 14. Security header.
         Response.Headers["X-Content-Type-Options"] = "nosniff";
 
+        // 15. Get the saved filename.
         string fileName = Path.GetFileName(fullPath);
 
-        // 12. PDFs open inline in the browser.
+        // 16. PDF files open inside the browser.
         if (extension == ".pdf")
         {
             Response.Headers.ContentDisposition =
@@ -208,7 +232,7 @@ public class DCRPendingController : ControllerBase
                 enableRangeProcessing: true);
         }
 
-        // 13. Excel files are downloaded.
+        // 17. DOC, DOCX, XLS and XLSX files download.
         return PhysicalFile(
             fullPath,
             contentType,

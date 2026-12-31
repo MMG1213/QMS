@@ -831,6 +831,9 @@ namespace Qms.Api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int?>("DepartmentHeadUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("DepartmentName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -848,6 +851,8 @@ namespace Qms.Api.Migrations
 
                     b.HasIndex("DepartmentCode")
                         .IsUnique();
+
+                    b.HasIndex("DepartmentHeadUserId");
 
                     b.HasIndex("DepartmentName")
                         .IsUnique();
@@ -1332,6 +1337,16 @@ namespace Qms.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Qms.Api.Models.QMSDepartment", b =>
+                {
+                    b.HasOne("Qms.Api.Models.AppUser", "DepartmentHeadUser")
+                        .WithMany()
+                        .HasForeignKey("DepartmentHeadUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DepartmentHeadUser");
                 });
 
             modelBuilder.Entity("Qms.Api.Models.Standards", b =>
