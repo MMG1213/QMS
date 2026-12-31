@@ -10,6 +10,4 @@ public class CreateDepartmentRequest
     [Required, StringLength(100)]
     public string DepartmentName { get; set; } = string.Empty;
 
-    [StringLength(150)]
-    public string? DepartmentHeadName { get; set; }
 }

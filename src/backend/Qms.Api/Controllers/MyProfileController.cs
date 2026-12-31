@@ -37,6 +37,7 @@ public sealed class MyProfileController : ControllerBase
         var user = await _db.AppUsers
             .AsNoTracking()
             .Include(x => x.QMSDepartment)
+                .ThenInclude(d => d.DepartmentHeadUser)
             .Include(x => x.MyProfile)
             .SingleOrDefaultAsync(x => x.Id == userId.Value, cancellationToken);
 
@@ -52,7 +53,7 @@ public sealed class MyProfileController : ControllerBase
             Role = user.Role,
             DepartmentId = user.DepartmentId,
             DepartmentName = user.QMSDepartment?.DepartmentName,
-            DepartmentHeadName = user.QMSDepartment?.DepartmentHeadName,
+            DepartmentHeadName = user.QMSDepartment?.DepartmentHeadUser != null && user.QMSDepartment.DepartmentHeadUser.IsActive && user.QMSDepartment.DepartmentHeadUser.Role == QmsRole.DepartmentHead ? user.QMSDepartment.DepartmentHeadUser.FullName : null,
             HasProfilePhoto = !string.IsNullOrWhiteSpace(profile?.ProfilePhotoPath),
             InAppNotifications = profile?.InAppNotifications ?? true,
             Theme = string.IsNullOrWhiteSpace(profile?.Theme) ? "System" : profile.Theme

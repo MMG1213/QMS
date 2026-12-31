@@ -109,7 +109,6 @@ public class AdminUsersController : ControllerBase
         }
 
         var department = await _context.QMSDepartments
-            .AsNoTracking()
             .FirstOrDefaultAsync(d =>
                 d.DepartmentId == request.DepartmentId.Value &&
                 d.IsActive);
@@ -194,6 +193,12 @@ public class AdminUsersController : ControllerBase
 
         try
         {
+            if (user.Role == QmsRole.DepartmentHead)
+            {
+                department!.DepartmentHeadUser = user;
+                department.UpdatedAtUtc = DateTime.UtcNow;
+            }
+
             await _context.SaveChangesAsync();
         }
         catch (DbUpdateException)
@@ -355,6 +360,28 @@ public class AdminUsersController : ControllerBase
 
         user.IsActive = request.IsActive;
         user.UpdatedAtUtc = DateTime.UtcNow;
+
+        if (user.Role == QmsRole.DepartmentHead && user.DepartmentId.HasValue)
+        {
+            var department = await _context.QMSDepartments
+                .FirstOrDefaultAsync(d => d.DepartmentId == user.DepartmentId.Value);
+
+            if (department != null)
+            {
+                if (!request.IsActive && department.DepartmentHeadUserId == user.Id)
+                {
+                    department.DepartmentHeadUserId = null;
+                    department.DepartmentHeadUser = null;
+                }
+                else if (request.IsActive && department.IsActive)
+                {
+                    department.DepartmentHeadUserId = user.Id;
+                    department.DepartmentHeadUser = user;
+                }
+
+                department.UpdatedAtUtc = DateTime.UtcNow;
+            }
+        }
 
         try
         {
